@@ -1845,6 +1845,16 @@ int main(int argc, char* argv[])
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS4_RUMBLE, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI_PS5_RUMBLE, "1");
 
+    /* The texture pool array (hires_override.c): without it every pool row is a
+     * texture of its own and ends the draw call, which costs most where a draw
+     * is dear (ANGLE, WebGL, phone drivers). Read when the shaders are built,
+     * so before PsyX_Initialise. */
+    {
+        extern int g_PsxPoolArray;
+        g_PsxPoolArray = g_PcConfig.residentTextures ? 1 : 0;
+        SH_DBG("[POOLARRAY] %s", g_PsxPoolArray ? "wanted" : "off (resident_textures = 0)");
+    }
+
     /* Initialize PsyCross (creates SDL2 window + OpenGL context) */
     SH_LOG("Initializing PsyCross (SDL2 + OpenGL)...");
     PsyX_Initialise("Silent Hill", windowWidth, windowHeight, g_PcConfig.fullscreen);
@@ -2187,6 +2197,27 @@ int main(int argc, char* argv[])
              * the target, so this is safe to set before any GL work. */
             extern int g_PsyX_ShadowMapSize;
             g_PsyX_ShadowMapSize = g_PcConfig.shadowMapSize;
+        }
+        {
+            extern void Pc_Rt_ApplyConfig(void);
+            Pc_Rt_ApplyConfig();
+        }
+        /* The graphics driver builds the ray tracing shaders when the tracer
+         * starts, which can take several seconds the first time after an
+         * update. Better here, under a message, than as a freeze on the first
+         * frame of play. Nothing happens for a player with both settings off. */
+        if (g_PcConfig.rtShadows || g_PcConfig.rtReflections || g_PcConfig.rtAo)
+        {
+            extern void DbgOverlay_BootMessage(const char* line);
+            if (g_grActiveBackend == PSYX_BACKEND_GL)
+            {
+                DbgOverlay_BootMessage("Preparing ray tracing...");
+                GR_RtWarmUp();
+            }
+        }
+        {
+            extern void Pc_Rt_MaterialsLoad(void);
+            Pc_Rt_MaterialsLoad();
         }
         g_PsyX_FlashlightIntensityFps = g_PcConfig.flashlightIntensityFps;
         g_PsyX_FlashlightSizeFps      = g_PcConfig.flashlightSizeFps;

@@ -19,6 +19,7 @@ extern int Pc_QolMods_IsOpen(void);
 #include "pc_native_menu_draw.h"
 #include "pc_pause_menu_core.h"
 #include "pc_qol_update.h"
+#include "pc_qol_mods.h"
 #include "pc_retroachievements.h"
 #endif
 
