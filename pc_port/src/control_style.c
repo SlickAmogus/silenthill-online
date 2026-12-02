@@ -350,9 +350,10 @@ void Pc_ControlStyleUpdate(void)
     {
         extern int Pc_MouseCursor_PuzzleActive(void);
         extern int ShNetVoice_MenuOpen(void);
+        extern int Pc_LocMarker_WantsCursor(void);
         /* The voice wheel picks by pointer: the mouse is its while it is up. */
         wantCapture = ((g_DebugThirdPersonCam || g_DebugCamEnabled) && inGameplay &&
-                       !Pc_MouseCursor_PuzzleActive() && !ShNetVoice_MenuOpen());
+                       !Pc_MouseCursor_PuzzleActive() && !ShNetVoice_MenuOpen() && !Pc_LocMarker_WantsCursor());
     }
 #if defined(SH_IOS) || defined(__ANDROID__)
     /* The glass is not a mouse. Touch look comes through pc_touch, and on
