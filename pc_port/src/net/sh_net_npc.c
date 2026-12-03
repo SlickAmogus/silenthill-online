@@ -1418,7 +1418,19 @@ static void Npc_ApplyAttack(unsigned long long from, const shn_u8* p, int len)
  * the map picks its cameras and disables the gate triggers by these, so a
  * guest given the host's copy lost its camera and its gate. 45 is the cafe's
  * Air Screamer intro, which each machine plays itself (its script drives
- * slot 0), like the bosses'. */
+ * slot 0), like the bosses'.
+ *
+ * 212 to 223 are the elevators' (hospital and Nowhere): which floor the car
+ * is at, the floor picked and the floor reached. The panel's script clears
+ * all of them by index (EventFlag_212 + i, EventFlag_216 + i), which the
+ * list of literal clear sites missed. 238, 315, 341, 480 and 561 are read by
+ * one thing only: each is the "done" flag of a move the game makes by itself
+ * (a LoadRoom row with no trigger: out of the room a scene played in, out of
+ * the elevator on its first trip to Nowhere's third floor). A player given a
+ * partner's copy never makes the move: the one left in the elevator was then
+ * handed the arrival's scene (561 is what starts it) in the car, announced it
+ * from there, and the partner who had arrived was put back in the car to
+ * join it, in a room whose walls were no longer loaded. */
 static const u16 s_flagLocal[] = {
     13, 14, 15, 16, 17, 18, 19, 20, 25, 26, 45, 49, 50, 52, 65, 66, 78, 79, 80, 81, 82, 92, 99, 118, 119, 121, 129, 130, 163,
     172, 173, 174, 184, 185, 188, 219, 225, 288, 313, 324, 325, 335, 346, 348, 349,
@@ -1429,7 +1441,8 @@ static const u16 s_flagLocal[] = {
 static int Npc_FlagLocal(int idx)
 {
     unsigned i;
-    if ((idx >= 265 && idx <= 281) || (idx >= 511 && idx <= 519)) return 1;
+    if ((idx >= 265 && idx <= 281) || (idx >= 511 && idx <= 519) || (idx >= 212 && idx <= 223)) return 1;
+    if (idx == 238 || idx == 315 || idx == 341 || idx == 480 || idx == 561) return 1;
     for (i = 0; i < sizeof(s_flagLocal) / sizeof(s_flagLocal[0]); i++)
     {
         if (s_flagLocal[i] == idx) return 1;
