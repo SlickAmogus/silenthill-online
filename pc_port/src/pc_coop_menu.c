@@ -2475,8 +2475,10 @@ void Pc_CoopMenu_Update(int cancel, int up, int down, int confirm, int left, int
     }
     /* While a text field is active the keyboard belongs to it (the overlay feeds
      * Pc_CoopMenu_FeedKeys); ignore navigation so typing never moves the row. */
-    if (s_editKind != COOP_EDIT_NONE)
+    if (s_editKind != COOP_EDIT_NONE || ShNetChat_IsOpen())
     {
+        /* The chat box too: a click or a letter meant for it must not start
+         * the game, leave the room or restart the lobby's music. */
         s_clickPrevHeld = Pc_MouseCursor_LeftHeld();
         s_pressRow      = -1;
         return;

@@ -2222,6 +2222,8 @@ static void Nu_DrawCoopMenu(int px)
     const int   n        = Pc_CoopMenu_RowCount() < NU_COOP_MAX_ROWS ? Pc_CoopMenu_RowCount() : NU_COOP_MAX_ROWS;
     const int   view     = Pc_CoopMenu_View();
     const int   editing  = Pc_CoopMenu_Editing();
+    /* The chat box open over the menu owns the pointer as a text field does. */
+    const int   noPoint  = editing || ShNetChat_IsOpen();
     const int   sel      = Pc_CoopMenu_Selected();
     const int   pxSmall  = (int)((float)px * 0.74f);
     const int   pxTitle  = (int)((float)px * 1.30f);
@@ -2271,7 +2273,7 @@ static void Nu_DrawCoopMenu(int px)
         s_bodyAbove = s_bodyBelow = 0;
         if (bodyN > maxBody)
         {
-            const int notches = editing ? 0 : Pc_MouseCursor_WheelNotches();
+            const int notches = noPoint ? 0 : Pc_MouseCursor_WheelNotches();
             int       selPos  = -1, k;
             for (k = 0; k < bodyN; k++)
             {
@@ -2345,7 +2347,7 @@ static void Nu_DrawCoopMenu(int px)
     {
         float mnx, mny;
         int   hov = -1;
-        if (!editing && Pc_MouseCursor_ViewportPos(&mnx, &mny))
+        if (!noPoint && Pc_MouseCursor_ViewportPos(&mnx, &mny))
         {
             const float mx = mnx * s_vpW, my = mny * s_vpH;
             for (i = 0; i < n; i++)
