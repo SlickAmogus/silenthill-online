@@ -120,8 +120,8 @@ typedef struct
 #define QO_NAV_ROW   { ROW_PAGE,  NULL, 0, "Previous / Next" }
 #define QO_CLOSE_ROW { ROW_CLOSE, NULL, 0, "Close" }
 
-/* Graphics is two pages: with Resolution added, one page held more rows than
- * the panel has slots (QO_ROW_SLOTS). The first holds what costs frame time. */
+/* Graphics is two pages: with PGXP added, one page held more rows than the
+ * panel has slots (QO_ROW_SLOTS). The first holds what costs frame time. */
 static const QoRowDef s_pageGfx1[] = {
     { ROW_EXTRA, NULL, QO_X_CFGMODE,        "Config Mode" },
     { ROW_OPT,   "fullscreen",           0, NULL },  /* Window_Mode */

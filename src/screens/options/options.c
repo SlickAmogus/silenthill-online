@@ -206,7 +206,7 @@ static const char* const LBL_FLMODE[] = { "Classic", "C_+_Shadows", "Modern", "M
 static const char* const LBL_MMCNR[]  = { "Top_L", "Top_R", "Bottom_L", "Bottom_R" };
 static const char* const LBL_MMMODE[] = { "Off", "Square", "Circle" };
 static const char* const LBL_WHZ[]    = { "30_Hz", "60_Hz" };
-static const char* const LBL_PRESET[PC_SIMPLE_ALL + 1] = { "Custom", "Original", "Low_Spec", "Normal", "High", "Ultra", "RTX_Normal", "RTX_High", "RTX_Ultra" };
+static const char* const LBL_PRESET[PC_SIMPLE_ALL + 1] = { "Custom", "Original", "Low_Spec", "Normal", "High", "Ultra", "RT_Normal", "RT_High", "RT_Ultra" };
 
 static const int RES_W[] = { 640, 1280, 1366, 1600, 1920, 2560, 3840 };
 static const int RES_H[] = { 480,  720,  768,  900, 1080, 1440, 2160 };
@@ -219,7 +219,8 @@ static const s_PcOpt PCOPT_G[] = {
     { "Resolution",     NULL,                           NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_RES    },
     { "Window_Mode",    &g_PcConfig.fullscreen,         "fullscreen",           VAL_WIN,   3, LBL_WIN,   NULL,                          1, PCK_WINMODE },
     /* Under Window_Mode on purpose: it scales whatever size those two rows
-     * give. */
+     * give. The New-Game start Map row went to the Controls page to keep this
+     * one at 11 rows. */
     { "Render_Scale",   NULL, "render_scale", NULL, 0, NULL, NULL, 1, PCK_SLIDER, &g_PcConfig.renderScale, &g_cfg_renderScale, 0.25f, 1.0f, 0.05f },
     { "VSync",          &g_PcConfig.vsync,              "vsync",                VAL_VSYNC, 2, LBL_VSYNC, NULL,                          1, PCK_VSYNC   },
     { "Texture_Filter", &g_PcConfig.textureFilter,      "texture_filter",       VAL_FILT,  7, LBL_FILT,  NULL,                          1, PCK_FILTER },
@@ -257,8 +258,11 @@ static const s_PcOpt PCOPT_N[] = {
     /* Opens the Character Select screen (pc_chara_select.c). */
     { "Character_Customization", NULL,                NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_CHARA  },
     /* The Essential QoL Mods, to install or remove (pc_qol_mods.c): the
-     * launcher's Mod Manager list, for anyone already in the game. */
+     * launcher's Mod Manager list, for where the launcher is not (Linux,
+     * macOS) and for anyone already in the game. */
     { "Set_Up_QoL_Mods", NULL,                        NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_QOLMODS },
+    /* New-Game start map, from the Controls page. */
+    { "Map",            NULL,                           "map",                  NULL,      0, NULL,      NULL,                          1, PCK_MAP    },
     { "Prev_Page",      NULL,                           NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_PREV   },
     { "Next_Page",      NULL,                           NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_NEXT   },
     { "Back",           NULL,                           NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_BACK   },
@@ -304,8 +308,6 @@ static const s_PcOpt PCOPT_C[] = {
      * camera options) once OTS got its own FOV -- the Controls page was full. */
     { "Invert_Mouse_Y",    &g_PcConfig.invertMouseY,      "invert_mouse_y",         VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
     { "Invert_Pad_Y",      &g_PcConfig.invertControllerY, "invert_controller_y",    VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
-    /* New-Game start map, from Graphics, which needed the room for Dithering. */
-    { "Map",               NULL,                          "map",                    NULL,      0, NULL,      NULL, 1, PCK_MAP },
     { "Prev_Page",         NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_PREV },
     { "Next_Page",         NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_NEXT },
     { "Back",              NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_BACK },
@@ -467,9 +469,6 @@ static void PcMouse_InjectDir(int dir)
 
 const s_PcOpt* PcOpt_PageByIndex(int page, int* count)
 {
-    /* From the page list, which simple mode swaps: the pages were once five
-     * fixed ones named here, and neither the preset page nor the characters
-     * and mods page could ever be shown. */
     if (page < 0 || page >= PCOPT_PAGE_COUNT)
         page = PCOPT_PAGE_COUNT - 1;
     *count = PCOPT_PAGES[page].count;
@@ -968,7 +967,7 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
     case QO_X_PRESET: {
         static const char* const names[PC_SIMPLE_ALL + 1] = {
             "Custom", "Original", "Enhanced: Low Spec", "Enhanced: Normal", "Enhanced: High Quality",
-            "Enhanced: Ultra Quality", "Enhanced: RTX Normal", "Enhanced: RTX High", "Enhanced: RTX Ultra" };
+            "Enhanced: Ultra Quality", "Enhanced: RT Normal", "Enhanced: RT High", "Enhanced: RT Ultra" };
         return Pc_LangQuick(names[PcConfig_SimplePresetDetect() + 1]);
     }
     case QO_X_SDITHER:
@@ -2007,7 +2006,7 @@ void Options_PcOptionsMenu_Control(void)
         if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter) {
             if (sel->kind == PCK_NEXT) {
                 Sd_PlaySfx(Sfx_MenuConfirm, 0, 64);
-                g_PcOptionsMenu_Page++; /* Graphics -> System -> Controls -> Camera -> HUD */
+                g_PcOptionsMenu_Page++; /* in PCOPT_PAGES order */
                 /* Stay on the row that was pressed, so paging on is pressing
                  * again: the cursor used to jump to the top of each page and
                  * slide back down. */
@@ -2017,7 +2016,7 @@ void Options_PcOptionsMenu_Control(void)
                 g_Options_SelectionHighlightTimer = 0;
             } else if (sel->kind == PCK_PREV) {
                 Sd_PlaySfx(Sfx_MenuConfirm, 0, 64);
-                g_PcOptionsMenu_Page--; /* HUD -> Camera -> Controls -> System -> Graphics */
+                g_PcOptionsMenu_Page--;
                 g_PcOptionsMenu_SelectedEntry     = PcOpt_RowOfKind(PCK_PREV, PCK_NEXT);
                 g_PcOptionsMenu_PrevSelectedEntry = g_PcOptionsMenu_SelectedEntry;
                 g_PcOptions_HighlightSnap         = 1;
@@ -2168,12 +2167,6 @@ static void Options_PcOptionsMenu_ConfigDraw(void)
     int            count, i;
     const s_PcOpt* tbl = PcOpt_Page(&count);
     char           buf[24];
-    /* System's and Controls'/Camera's labels run long ("Beam Intensity",
-     * "Mouse Sensitivity", "Camera Collision"), so push their value column right
-     * to clear them — but no further: System's widest value ("C_+_Shadows",
-     * 109px) must still end before the 320px clip (its labels end by ~196, so
-     * 204 clears both ways). Controls and Camera hold only short values (numbers
-     * and On/Off), so they can afford 240. */
     int            valX = PCOPT_PAGES[(g_PcOptionsMenu_Page >= 0 && g_PcOptionsMenu_Page < PCOPT_PAGE_COUNT)
                                           ? g_PcOptionsMenu_Page : 0].valX;
 
