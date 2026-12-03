@@ -113,8 +113,22 @@ typedef struct { unsigned char map, row; } CutGate;
 static const CutGate s_gates[] = {
     { MapIdx_MAP0_S00, 15 }, /* the alley's first gate: alley2 and its own cameras are past it */
     { MapIdx_MAP0_S00, 17 }, /* the second gate: the dark, the lighter and the end of the alley */
-    { MapIdx_MAP2_S00, 72 }, /* the school's Door of Eclipse: the otherworld is behind it */
+    { MapIdx_MAP2_S00, 72 }, /* the Door of Eclipse in the town: the otherworld is behind it */
+    { MapIdx_MAP1_S00, 30 }, /* the school's second clock tower door: out into the otherworld courtyard */
 };
+
+/* A row the game runs by itself whose required flag is one each player sets on
+ * their own (Pc_NetNpc_FlagLocal) is that player's traversal, not a scene for
+ * the room: the school's clock tower ladders (rows 22/29 of map1_s00, flags 78
+ * and 81). A partner forced into it from elsewhere was left in the ladder shaft,
+ * a set piece with no floor, because the scene's ending moves the player only
+ * by those flags. */
+static int Cut_RowIsOwnTraversal(const s_EventData* r)
+{
+    extern int Pc_NetNpc_FlagLocal(int idx);
+    return r != NULL && r->requiredEventFlag != EventFlag_None && Pc_NetNpc_FlagLocal(r->requiredEventFlag) &&
+           !Savegame_EventFlagGet(r->requiredEventFlag);
+}
 
 /* A story door (s_gates) waits for everyone, and the host may bring them
  * through. Any other change of map (a LoadOverlay row) is a level door: a
@@ -1303,8 +1317,10 @@ int ShNetCut_HoldDispatch(void)
     }
     if (g_MapEventSysState == SysState_LoadRoom || g_MapEventSysState == SysState_LoadOverlay)
     {
-        const int kind = Cut_IsGate(map, row) ? DOOR_STORY
-                       : (g_MapEventSysState == SysState_LoadOverlay && !ShSession_IsHost()) ? DOOR_LEVEL : 0;
+        /* Only story doors wait for anyone. Holding a guest at every change
+         * of map while the host stood elsewhere on it made the same door open
+         * one time and wait the next. */
+        const int kind = Cut_IsGate(map, row) ? DOOR_STORY : 0;
         if (kind)
         {
             return Cut_GateHold(map, row, kind, now);
@@ -1336,6 +1352,13 @@ int ShNetCut_HoldDispatch(void)
     if (g_MapEventSysState != SysState_EventCallback || g_MapEventData->triggerType != TriggerType_None)
     {
         return 0;
+    }
+    {
+        extern int Pc_NetNpc_FlagLocal(int idx);
+        if (g_MapEventData->requiredEventFlag != EventFlag_None && Pc_NetNpc_FlagLocal(g_MapEventData->requiredEventFlag))
+        {
+            return 0; /* this player's own traversal: nobody else comes into it */
+        }
     }
     if (row != s_holdRow)
     {
@@ -1653,6 +1676,10 @@ void ShNetCut_CtrlIn(unsigned long long from, const unsigned char* p, int len)
     if (Cut_Played(map, row))
     {
         return; /* ours already, or joined before: a repeat */
+    }
+    if (Cut_RowIsOwnTraversal(&g_MapOverlayHdr.mapEvents[row]))
+    {
+        return;
     }
     if (s_joinRow == row && s_joinMap == map)
     {
