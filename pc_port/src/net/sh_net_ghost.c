@@ -590,7 +590,7 @@ static void ShNetG_ApplyRig(const PcPlayAsRig* rig, GsCOORDINATE2* coords)
 
 /* Draws the local player's loaded held-item model in a partner's right hand
  * when they hold the same item: only one item model is ever resident. */
-static void ShNetG_DrawHeldItem(GsCOORDINATE2* hand, int itemId)
+static void ShNetG_DrawHeldItem(GsCOORDINATE2* hand, int itemId, const char* skinFile)
 {
     s_HeldItem* heldItem = &g_WorldGfxWork.heldItem;
     MATRIX      viewMat;
@@ -613,7 +613,37 @@ static void ShNetG_DrawHeldItem(GsCOORDINATE2* hand, int itemId)
         }
     }
     Vw_CoordToWorldAndViewMatrices(hand, &worldMat, &viewMat);
-    func_80057090(&heldItem->bone.modelInfo, &g_OrderingTable0[g_ActiveBufferIdx], 1, &viewMat, &worldMat, 0);
+    {
+        /* Fitted to the partner's own model's fist, as WorldGfx_HeldItemDraw
+         * fits ours (world_draw.c). */
+        MATRIX adj;
+        if (Pc_SkinChara_FileGunAdjust(skinFile, &adj))
+        {
+            MATRIX* mats[2] = { &worldMat, &viewMat };
+            s32     n, r, k;
+            for (n = 0; n < 2; n++)
+            {
+                MATRIX src = *mats[n];
+                for (r = 0; r < 3; r++)
+                {
+                    for (k = 0; k < 3; k++)
+                        mats[n]->m[r][k] = (src.m[r][0] * adj.m[0][k] + src.m[r][1] * adj.m[1][k] + src.m[r][2] * adj.m[2][k]) >> 12;
+                    mats[n]->t[r] += (src.m[r][0] * adj.t[0] + src.m[r][1] * adj.t[1] + src.m[r][2] * adj.t[2]) >> 12;
+                }
+            }
+        }
+    }
+    {
+        /* Depth-tested like the hand holding it, as ours: as world geometry
+         * it took the world's far-push and lost to the hand around it. */
+        extern int g_PsxActorDepth;
+        extern int g_PsxActorDepthHeld;
+        g_PsxActorDepth     = 1;
+        g_PsxActorDepthHeld = 1;
+        func_80057090(&heldItem->bone.modelInfo, &g_OrderingTable0[g_ActiveBufferIdx], 1, &viewMat, &worldMat, 0);
+        g_PsxActorDepthHeld = 0;
+        g_PsxActorDepth     = 0;
+    }
 }
 
 /* The Harry swap each room member says they wear (SHNET_CTRL_SKIN), by id. */
@@ -755,7 +785,7 @@ static int ShNetG_TryDrawModel(int charaId, int gx, int gy, int gz, short grot, 
     {
         Pc_PlayAs_RigRestoreParts(cm, savedVis);
     }
-    ShNetG_DrawHeldItem(&s_coords[HarryBone_RightHand], pose->heldItem);
+    ShNetG_DrawHeldItem(&s_coords[HarryBone_RightHand], pose->heldItem, skinFile);
     return 1;
 }
 

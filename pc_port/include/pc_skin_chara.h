@@ -104,6 +104,8 @@ int   Pc_SkinChara_HeroLightOffset(s32 offQ12[3]);
  * shift) from the weapon's frame into that bone's, measured at load plus the
  * ini's gun_* settings. Returns 0 when it is the identity. */
 int   Pc_SkinChara_HeroGunAdjust(MATRIX* adj);
+/* The same for the model file a partner's body wears. */
+int   Pc_SkinChara_FileGunAdjust(const char* file, MATRIX* adj);
 
 /* Re-reads every loaded model's ini, for tuning without a restart. Returns
  * how many were read. */
