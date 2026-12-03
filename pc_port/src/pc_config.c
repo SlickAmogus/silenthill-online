@@ -100,6 +100,7 @@ s_PcConfig g_PcConfig = {
     .onlineFriendlyFire = 0,
     .onlineSyncConsumables = 0,
     .onlineKeepItems       = 2,
+    .onlineDifficulty      = 2,
     .onlineMenuBgm         = 5,
     .onlineEnemyDamagePct = 150,
     .onlineEnemyHealthPct = 150,
@@ -1132,6 +1133,11 @@ void PcConfig_Load(const char* path)
         {
             int v = atoi(value);
             g_PcConfig.onlineSyncConsumables = (v < 0) ? 0 : (v > 2 ? 2 : v);
+        }
+        else if (strcmp(key, "online_difficulty") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.onlineDifficulty = (v < 0) ? 0 : (v > 2 ? 2 : v);
         }
         else if (strcmp(key, "online_keep_items") == 0)
         {

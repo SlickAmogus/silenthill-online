@@ -971,7 +971,9 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
              * cannot override NORMAL on the frame the confirm is synthesised. */
             if (skipToGameStep == 2)
             {
-                newGameSelectedDifficultyIdx    = 1;
+                /* A hosted New Game starts on the host's choice (Hard unless
+                 * changed); guests take theirs from the host's game. */
+                newGameSelectedDifficultyIdx    = g_PcCoopGame ? Pc_CoopMenu_NewGameDifficulty() : 1;
                 g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.enter;
                 skipToGameStep                  = 3;
             }
