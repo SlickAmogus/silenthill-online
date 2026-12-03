@@ -53,6 +53,7 @@ jobs:
             mingw-w64-x86_64-SDL2
             mingw-w64-x86_64-openal
             mingw-w64-x86_64-libjpeg-turbo
+            mingw-w64-x86_64-vulkan-headers
 
       # Headers only, pinned to the FFmpeg 8 the carried runtime DLLs are (see
       # build-windows.yml). Optional: without them the FMV fallback is compiled out.

@@ -95,6 +95,12 @@ typedef struct {
     int preloadChunks;   /* 1 = load all IPD chunks at map init instead of streaming */
     int vsync;           /* 0 = off (uncapped), 1 = on, -1 = adaptive */
     int refreshRate;     /* target refresh rate in hz (0 = display default); fullscreen only */
+    /* Frame interpolation: the game keeps its fps cap and the frames in
+     * between are synthesised up to frameInterpFps (0 = display refresh).
+     * 2 = reprojection-error view. Needs PGXP (config keys: frame_interp,
+     * frame_interp_fps). */
+    int frameInterp;
+    int frameInterpFps;
     int fpsCap;          /* gameplay fps cap: 0 = uncapped, 30 = PSX-accurate, 60 = smooth */
     int weatherSimHz;      /* rain/snow simulation rate: 60 (default) steps it once per rendered
                             * frame, 30 locks it to the console's cadence. Only the frame-stepped
@@ -164,6 +170,9 @@ typedef struct {
      * picture in the window. width/height are then only the window size. Off
      * by default (config key: native_resolution). */
     int nativeResolution;
+    /* Internal render size as a fraction of the window (or of the borderless
+     * render size), 0.25..1.0; ignored by Native (PSX) (config key: render_scale). */
+    float renderScale;
     int widescreenMode;  /* 0 = pillarbox (PSX-faithful, default), 1 = Hor+ (extra side content), 2 = stretch */
     int menuPillarbox;   /* 1 = pillarbox 2D screens (menus/load) with 4:3 black bars instead of stretching to fill (config key: menu_pillarbox) */
     int allowLooseFiles; /* 1 = scan gamedata/load/{folder}/{name}.{ext} before CD read (texture mod support) */
@@ -266,7 +275,6 @@ typedef struct {
                           * sits inside geometry (elevator doors/staircase). 0 = draw them (old behavior).
                           * (config key: psx_poly_size_cull; console: polysizecull) */
     int lowEndMode;      /* 1 = trade quality for frame time on weak GPUs: the freeze-frame capture (a full-screen blit) runs every few frames instead of every frame, and per-frame GL error polling stops. Does not change gameplay (config key: low_end); default 0 */
-    float renderScale;   /* internal render resolution as a fraction of the display, 0.25..1.0 (config key: render_scale); default 1.0. The only setting that lowers PIXEL COUNT rather than per-pixel work, so it is the big lever on a weak GPU. Upscaled with linear filtering on present; UI and input are unaffected. */
     int msaaSamples;     /* MSAA on the default framebuffer: 0 = off, 2/4/8 = sample count (config key: msaa) */
     char renderer[16];   /* graphics backend (config key: renderer): "gl" (default, native OpenGL),
                           * "d3d11", "vulkan", "d3d9", "software", "gles". Everything but "gl" runs the
@@ -294,6 +302,7 @@ typedef struct {
     int   flashlightFollowAim;    /* TPS/OTS: the beam follows the camera fully while aiming and by pitch only otherwise (config key: flashlight_follow_aim, console FLASHLIGHTAIM, F10 row) */
     float postProcessIntensity; /* post-process effect mix, 0..1 (config key: post_process_intensity) */
     float postProcessScale;     /* resolution the looks draw their pixel-sized detail at, 0.1..1 of the window (config key: post_process_scale; console only) */
+    int   quickSaveBoss;        /* 1 = quick save and the pause menu's Save work during a boss fight (config key: quicksave_boss; console only, default 0) */
     float tonemapIntensity;     /* tone-map mix, 0..1 (config key: tonemap_intensity) */
     /* Image adjustments applied to the final frame every time (independent of the
      * post_process filter). 1.0 = neutral for all three. Driven by the in-game
@@ -371,6 +380,7 @@ typedef struct {
     int immersiveFpsHeadTracking; /* 1 = FPS view direction follows Harry's animated head-bone rotation (idle sway/lean), mouse layered on top (config key: immersive_fps_head_tracking) */
     int control2d;          /* 1 = 2D screen-relative movement (input aligns with the camera; Harry turns to face the move direction) under ALL non-FPS camera styles (config key: control_2d) — an Experiment, off by default */
     int control2dSnap;      /* 1 = 2D control snaps Harry instantly to the input direction instead of turning into it (config key: control_2d_snap); default 0 */
+    int control2dHold;      /* 1 = under the fixed cameras a held 2D direction keeps its world line while the camera turns (config key: control_2d_hold); 0 = re-read from the picture every frame */
     int disableDpadMovement; /* 1 = the controller D-pad no longer drives movement, freeing those D-pad inputs to be bound to other actions (config key: disable_dpad_movement); default 0 */
     int menuFilter;          /* 1 = bilinear-filter menus / 2D screens, independent of the in-game texture Filtering mode; default 0 (config key: menu_filter) */
     int minimap;             /* minimap overlay: 0 = off, 1 = square, 2 = circle (config key: minimap); default 0 */
@@ -845,17 +855,17 @@ void PcConfig_SaveKeyValue(const char* key, const char* value);
 /* 1 once `minimap` has been read from config.cfg or saved to it: the player
  * has chosen, and Off means off even in a co-op game (pc_minimap.c). */
 int PcConfig_MinimapChosen(void);
-/* The RTX presets are Normal, High and Ultra with ray-traced shadows,
- * reflections and ambient occlusion on: RTX Normal traces at half size with
- * few rays, RTX Ultra at full size with the most. They are offered only where
+/* The RT presets are Normal, High and Ultra with ray-traced shadows,
+ * reflections and ambient occlusion on: RT Normal traces at half size with
+ * few rays, RT Ultra at full size with the most. They are offered only where
  * the ray tracer is built (the Windows desktop build); PC_SIMPLE_COUNT is the
  * number of presets this build offers. */
 enum { PC_SIMPLE_CUSTOM = -1, PC_SIMPLE_ORIGINAL = 0, PC_SIMPLE_LOW, PC_SIMPLE_NORMAL, PC_SIMPLE_HIGH, PC_SIMPLE_ULTRA,
-       PC_SIMPLE_RTX_NORMAL, PC_SIMPLE_RTX_HIGH, PC_SIMPLE_RTX, PC_SIMPLE_ALL };
+       PC_SIMPLE_RT_NORMAL, PC_SIMPLE_RT_HIGH, PC_SIMPLE_RT_ULTRA, PC_SIMPLE_ALL };
 #if defined(_WIN32) && !defined(SH_UWP)
 #define PC_SIMPLE_COUNT PC_SIMPLE_ALL
 #else
-#define PC_SIMPLE_COUNT PC_SIMPLE_RTX_NORMAL
+#define PC_SIMPLE_COUNT PC_SIMPLE_RT_NORMAL
 #endif
 /* The preset the graphics settings match now, or PC_SIMPLE_CUSTOM. */
 int  PcConfig_SimplePresetDetect(void);

@@ -60,7 +60,28 @@
 #include "pc_mod_registry.h"
 #include "pc_mouse_cursor.h"
 #include "sh_log.h"
+#if defined(__ANDROID__) || defined(SH_IOS) || defined(__EMSCRIPTEN__)
 #include "sh_build_info.h"
+#endif
+
+/* PC, Linux and macOS: the launcher's Mod Manager owns the mod folders (or
+ * will, where it is not ported yet), so the list installs and removes through
+ * its model (pc_qol_update.c) instead of unpacking into gamedata/load, has no
+ * characters (Character Select downloads those) and leaves the update
+ * question to pc_qol_update.c. */
+#if !defined(__ANDROID__) && !defined(SH_IOS) && !defined(__EMSCRIPTEN__)
+#define QM_DESKTOP 1
+#include "pc_qol_update.h"
+/* What the phone builds have and this one does not need: the build stamp the
+ * update check keys on, and the touch side of the pointer. */
+#define SH_BUILD_GIT_HASH ""
+static void Pc_MouseCursor_OwnerRead(int on) { (void)on; }
+static int  Pc_MouseCursor_TouchDriving(void) { return 0; }
+static int  Pc_MouseCursor_TouchDown(float* x, float* y) { (void)x; (void)y; return 0; }
+static int  Pc_MouseCursor_TouchViewportPos(float* x, float* y) { (void)x; (void)y; return 0; }
+#else
+#define QM_DESKTOP 0
+#endif
 
 #if defined(__EMSCRIPTEN__)
 #include <emscripten.h>
@@ -202,6 +223,16 @@ static void qm_tmp_path(char* out, size_t sz, const char* file)
 
 static void qm_load_installed(void)
 {
+#if QM_DESKTOP
+    int k;
+    for (k = 0; k < s_modCount; k++)
+    {
+        s_mods[k].installed  = Pc_QolLib_IsInstalled(s_mods[k].id, s_mods[k].file);
+        s_mods[k].instSha[0] = '\0';
+        s_mods[k].want       = s_mods[k].installed;
+    }
+    return;
+#else
     char  line[160];
     FILE* f = fopen(QM_INSTALLED, "rb");
     int   i;
@@ -231,12 +262,17 @@ static void qm_load_installed(void)
     }
     for (i = 0; i < s_modCount; i++)
         s_mods[i].want = s_mods[i].installed;
+#endif
 }
 
 static void qm_unmark_installed(const s_QmMod* m);
 
 static void qm_mark_installed(s_QmMod* m)
 {
+#if QM_DESKTOP
+    (void)m; /* modmanager.json is the record, written by the install */
+    return;
+#else
     FILE* f;
     qm_unmark_installed(m);
     f = fopen(QM_INSTALLED, "ab");
@@ -249,6 +285,7 @@ static void qm_mark_installed(s_QmMod* m)
         fclose(f);
     }
     snprintf(m->instSha, sizeof(m->instSha), "%s", m->sha256);
+#endif
 }
 
 static void qm_unmark_installed(const s_QmMod* m)
@@ -416,7 +453,8 @@ static int qm_parse_catalog(const char* json)
         }
         /* The file name becomes a path, so nothing that could leave the tmp dir. */
         if (m.id[0] && m.file[0] && m.url[0] && !strchr(m.file, '/') && !strchr(m.file, '\\') &&
-            !strstr(m.file, "..") && s_modCount < QM_MAX_MODS)
+            !strstr(m.file, "..") && s_modCount < QM_MAX_MODS &&
+            !(QM_DESKTOP && strcmp(m.kind, "character") == 0))
             s_mods[s_modCount++] = m;
         else
         {
@@ -599,6 +637,16 @@ static int qm_text_only(const s_QmMod* m)
 /* Returns 1 on success; err gets a short reason otherwise. */
 static int qm_install_zip(const char* zipPath, const s_QmMod* m, char* err, size_t errsz)
 {
+#if QM_DESKTOP
+    if (!Pc_QolLib_Install(zipPath, m->id, m->file, m->name, m->author, m->desc, m->sha256, err, errsz))
+        return 0;
+    if (!g_PcConfig.allowLooseFiles)
+    {
+        g_PcConfig.allowLooseFiles = 1;
+        PcConfig_SaveKeyValue("allow_loose_files", "1");
+    }
+    return 1;
+#else
     mz_zip_archive zip;
     mz_uint i, n;
     int texture = 0, written = 0, ok = 1;
@@ -679,12 +727,17 @@ static int qm_install_zip(const char* zipPath, const s_QmMod* m, char* err, size
         PcConfig_SaveKeyValue("allow_loose_files", "1");
     }
     return ok;
+#endif
 }
 
 /* Delete what the catalog says the mod put under gamedata/. Each path is
  * checked to stay inside load/ or texturemods/, since it comes off the net. */
 static void qm_remove_mod(const s_QmMod* m)
 {
+#if QM_DESKTOP
+    Pc_QolLib_Remove(m->id, m->file);
+    return;
+#else
     const char* p = m->files;
     while (p && *p)
     {
@@ -710,6 +763,7 @@ static void qm_remove_mod(const s_QmMod* m)
         p = e ? e + 1 : p + n;
     }
     qm_unmark_installed(m);
+#endif
 }
 
 /* ------------------------------------------------------------------ */
@@ -1400,6 +1454,12 @@ int Pc_QolMods_Frame(int atTitle, int up, int down, int left, int right, int con
 
     qm_step();
 
+#if QM_DESKTOP
+    /* Opened from the options only: the first-start offer and the update
+     * question are the launcher's and pc_qol_update.c's here. */
+    if (s_mode == QM_CLOSED)
+        return 0;
+#endif
     if (s_mode == QM_CLOSED)
     {
         if (!atTitle)
@@ -2269,7 +2329,8 @@ void Pc_QolMods_Draw(void)
             qm_draw_paragraph(s_mode == QM_GROUP
                                   ? "Tick the characters you want, then Apply. Untick one to remove it. In game, pick "
                                     "them from Cheats > Play as in the quick menu."
-                                  : "Tick to install, untick to remove, then Apply. Tap a name for details.",
+                                  : (QM_DESKTOP ? "Tick to install, untick to remove, then Apply. Click a name for details."
+                               : "Tick to install, untick to remove, then Apply. Tap a name for details."),
                               (int)(px * 0.85f), panelL + pad, hintY, panelW - 2.0f * pad, lineH, 0.6f, 0.6f, 0.65f);
             break;
         }
