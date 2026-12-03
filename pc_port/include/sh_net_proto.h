@@ -573,7 +573,8 @@ enum
     SHNET_CTRL_VOICE     = 4, /* member -> all: u8 chara, u8 line, u16 xaIdx */
     SHNET_CTRL_CUTSCENE  = 5, /* member -> all: u8 map, u8 row, s32 x,y,z, s16 rot (repeated while the scene runs) */
     SHNET_CTRL_DIE       = 6, /* member -> all: u8 map; I died in the alley (map0_s00), die with me */
-    SHNET_CTRL_GATE      = 7, /* member -> all: u8 map, u8 row, u8 state (1 waiting at a story door, 2 went through, 3 host: come through with me) */
+    SHNET_CTRL_GATE      = 7, /* member -> all: u8 map, u8 row, u8 state (1 waiting at a story door, 2 went through, 3 host: come through with me,
+                              * 4 the game moves me by this row, then s32 x,y,z where I stand: come if you stand with me) */
     SHNET_CTRL_SUMMON    = 8, /* host -> one: u64 target, u8 map, s32 x,y,z, s16 rot; come to me */
     SHNET_CTRL_RESTART   = 9, /* host -> all: u16 gen, u8 map, s_Savegame; I loaded a save, start from it with me */
     SHNET_CTRL_ITEM_USED = 10, /* member -> all: u8 item, u8 count; I used up this key item, drop yours too */
