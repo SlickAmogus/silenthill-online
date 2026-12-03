@@ -705,13 +705,18 @@ static void Coop_EnterHostSetup(void)
 }
 
 /* The Host on row is not shown from a running game: rows shift up by one.
- * Row 4 was the host's frame rate, which only ever changed the host's own
- * machine: every player runs at the rate their own config asks for, and
- * nothing in the sync counts frames. The numbers after it are kept. */
+ * Row 4 is the difficulty of a New Game (a save keeps its own). */
 static int Coop_SetupRow(int i)
 {
-    const int r = s_fromGame ? i + 1 : i;
-    return (r >= 4) ? r + 1 : r;
+    return s_fromGame ? i + 1 : i;
+}
+
+/* For title.c: the difficulty a hosted New Game starts on, as the title's
+ * own list index (0 easy, 1 normal, 2 hard). */
+int Pc_CoopMenu_NewGameDifficulty(void)
+{
+    const int d = g_PcConfig.onlineDifficulty;
+    return (d < 0) ? 0 : (d > 2 ? 2 : d);
 }
 
 /* Queue the game boot for title.c. Reads the host-setup load choice. */
@@ -1324,7 +1329,7 @@ int Pc_CoopMenu_RowCount(void)
     {
     case COOP_PAGE_ROOT:       { int r[COOP_ROOT_MAX]; return Coop_RootRows(r); } /* Host, Join, [Split Screen,] [Settings,] Music, Back */
     case COOP_PAGE_SETTINGS:   return 7; /* Living World IP, Living World, Name, Join Messages, Chat, Restart Connection, Back */
-    case COOP_PAGE_HOST_SETUP: return s_fromGame ? 10 : 11; /* [Host on,] Players, Visibility, Living World, Enemy Damage, Enemy Health, Sync Consumables, Keep Items, Load, Open, Back */
+    case COOP_PAGE_HOST_SETUP: return s_fromGame ? 11 : 12; /* [Host on,] Players, Visibility, Living World, Difficulty, Enemy Damage, Enemy Health, Sync Consumables, Keep Items, Load, Open, Back */
     case COOP_PAGE_INVITE_HOST: return 3; /* Host From Here, Return to Lobby, Cancel */
     case COOP_PAGE_ONLINE:      return s_onlineN + 2; /* the players, Refresh, Back */
     case COOP_PAGE_LOBBY_SAVE:  return 3; /* Save First, Continue Without Saving, Back */
@@ -1470,6 +1475,11 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         else if (i == 1) snprintf(out, cap, "Max Players:  %d", s_setMaxPlayers);
         else if (i == 2) snprintf(out, cap, "Room List:  %s", s_setPublic ? "Listed" : "Hidden (code only)");
         else if (i == 3) snprintf(out, cap, "Living World:  %s", s_setLiving ? "Shown" : "Private");
+        else if (i == 4)
+        {
+            static const char* const dn[3] = { "Easy", "Normal", "Hard" };
+            snprintf(out, cap, "Difficulty:  %s", dn[Pc_CoopMenu_NewGameDifficulty()]);
+        }
         else if (i == 5) snprintf(out, cap, "Enemy Damage:  %d.%02dx", g_PcConfig.onlineEnemyDamagePct / 100, g_PcConfig.onlineEnemyDamagePct % 100);
         else if (i == 6) snprintf(out, cap, "Enemy Health:  %d.%02dx", g_PcConfig.onlineEnemyHealthPct / 100, g_PcConfig.onlineEnemyHealthPct % 100);
         else if (i == 7) snprintf(out, cap, "Sync Consumables:  %s", s_syncNames[g_PcConfig.onlineSyncConsumables & 3]);
@@ -2018,11 +2028,12 @@ static void Coop_Confirm(void)
         else if (r == 1) { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
         else if (r == 2) { s_setPublic = !s_setPublic; }
         else if (r == 3) { s_setLiving = !s_setLiving; }
+        else if (r == 4) { Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", 1); }
         else if (r == 5) { Coop_StepScale(&g_PcConfig.onlineEnemyDamagePct, "online_enemy_damage", 1); }
         else if (r == 6) { Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", 1); }
         else if (r == 7) { Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", 1); }
         else if (r == 8) { Coop_StepChoice(&g_PcConfig.onlineKeepItems, 4, "online_keep_items", 1); }
-        else if (r == 9) { if (s_fromGame) Coop_StepSave(1); else Coop_OpenSaves(COOP_PAGE_HOST_SETUP, 8); }
+        else if (r == 9) { if (s_fromGame) Coop_StepSave(1); else Coop_OpenSaves(COOP_PAGE_HOST_SETUP, 9); }
         else if (r == 10) { if (s_fromGame) Coop_LeaveGameForLobby(); else Coop_StartHosting(); } /* Open Room / Lobby */
         else if (s_fromGame) { s_fromGame = 0; ShNetInvite_DropWaiting(); s_page = COOP_PAGE_INGAME; s_sel = 0; }
         else                 { s_page = COOP_PAGE_ROOT; s_sel = 0; }
@@ -2404,6 +2415,7 @@ static int Coop_Adjust(int dir)
         case 1: s_setMaxPlayers += dir; if (s_setMaxPlayers > 4) s_setMaxPlayers = 2; if (s_setMaxPlayers < 2) s_setMaxPlayers = 4; return 1;
         case 2: s_setPublic = !s_setPublic; return 1;
         case 3: s_setLiving = !s_setLiving; return 1;
+        case 4: Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", dir); return 1;
         case 5: Coop_StepScale(&g_PcConfig.onlineEnemyDamagePct, "online_enemy_damage", dir); return 1;
         case 6: Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", dir); return 1;
         case 7: Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", dir); return 1;
