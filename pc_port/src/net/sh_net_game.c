@@ -282,9 +282,11 @@ static int ShNetG_ShareableCount(int id, int cnt)
 {
     int i, have = 0, used = 0;
 
-    /* Health items and ammo are each player's own unless the host's Sync
-     * Consumables says Yes. */
-    if (ShNetG_IsConsumable(id) && ShNet_CoopSyncMode() != SHNET_SYNC_YES)
+    /* A pickup's flag takes the box out of every partner's world, so the item
+     * must reach them too, or the first to walk past it took it from everyone.
+     * After that each count is the player's own. Only the host's Sync
+     * Consumables = No keeps health items and ammo private. */
+    if (ShNetG_IsConsumable(id) && ShNet_CoopSyncMode() == SHNET_SYNC_NO)
     {
         return 0;
     }
