@@ -28,6 +28,7 @@
 #include "bodyprog/item_screens.h" /* Gfx_Primitive2dTextureSet */
 #include "lang_text.h"
 #include "pc_coop_menu.h"
+#include "sh_net_chat.h" /* an open chat box owns the pointer */
 #include "pc_coop_screen.h"
 #include "pc_discord.h" /* Pc_MapAreaName */
 #include "pc_mouse_cursor.h"
@@ -320,7 +321,7 @@ void Pc_CoopScreen_Draw(void)
 
     /* The pointer: a row under it is the selected row (the model confirms on
      * click through Pc_MouseCursor_LeftHeld). */
-    if (in.mouseOk && !editing)
+    if (in.mouseOk && !editing && !ShNetChat_IsOpen())
     {
         for (i = 0; i < shown; i++)
         {
@@ -331,7 +332,7 @@ void Pc_CoopScreen_Draw(void)
                 break;
             }
         }
-        if (in.wheel != 0 && n > 0)
+        if (in.wheel != 0 && n > 0 && !ShNetChat_IsOpen())
         {
             Pc_CoopMenu_SetSelected(((sel - in.wheel) % n + n) % n);
         }
