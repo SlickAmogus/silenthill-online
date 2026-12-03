@@ -117,38 +117,6 @@ int g_PcCoopGame;
  * there -- see ShSession_Tick's wantHost handler). */
 static int s_setMaxPlayers = 4;
 static int s_setPublic     = 0;
-static int s_setFps        = 60;
-/* The frame rate a co-op game runs at. The host picks it (60, unlimited or
- * 30); everyone else, split-screen Player 2 included, keeps their own setting
- * when it is unlimited or above 60 and gets 60 otherwise. The player's own
- * fps_cap is never written over: a single-player game afterwards runs at what
- * the config says. */
-static int s_hostFps    = 60;
-static int s_hostFpsSet = 0;
-
-static int Coop_FpsDefault(void)
-{
-    return (g_PcConfig.fpsCap == 0 || g_PcConfig.fpsCap > 60) ? g_PcConfig.fpsCap : 60;
-}
-
-static int Coop_FpsNext(int fps)
-{
-    return (fps == 60) ? 0 : (fps == 0) ? 30 : 60;
-}
-
-static void Coop_FpsLabel(char* out, int cap)
-{
-    if (s_setFps == 0) snprintf(out, (size_t)cap, "Frame Rate:  Unlimited");
-    else               snprintf(out, (size_t)cap, "Frame Rate:  %d", s_setFps);
-}
-
-int Pc_CoopMenu_FpsCap(int own)
-{
-    extern int ShSession_IsHost(void);
-    if (!g_PcCoopGame) return own;
-    if (s_hostFpsSet && ShSession_IsHost()) return s_hostFps;
-    return (own == 0 || own > 60) ? own : 60;
-}
 static int s_setLiving     = 0; /* part of the living world, or private */
 /* Where to host: 0 = this PC (relay runs in-process), 1 = my configured server,
  * 2 = Steam. This PC is the default -- the lowest-setup way to host. */
@@ -581,12 +549,14 @@ static void Coop_StepChoice(int* v, int n, const char* key, int dir)
     PcConfig_SaveKeyValue(key, s);
 }
 
+static int Coop_SetupRow(int i);
+
 /* The small note at the top left while an item rule is highlighted. */
 const char* Pc_CoopMenu_HintText(void)
 {
     if (!s_open || s_page != COOP_PAGE_HOST_SETUP) return "";
-    if (s_sel == 7) return s_syncHints[g_PcConfig.onlineSyncConsumables > 2 ? 0 : g_PcConfig.onlineSyncConsumables];
-    if (s_sel == 8) return s_keepHints[g_PcConfig.onlineKeepItems & 3];
+    if (Coop_SetupRow(s_sel) == 7) return s_syncHints[g_PcConfig.onlineSyncConsumables > 2 ? 0 : g_PcConfig.onlineSyncConsumables];
+    if (Coop_SetupRow(s_sel) == 8) return s_keepHints[g_PcConfig.onlineKeepItems & 3];
     return "";
 }
 
@@ -727,7 +697,6 @@ static void Coop_EnterHostSetup(void)
     if (s_setMaxPlayers < 2) s_setMaxPlayers = 2;
     if (s_setMaxPlayers > 4) s_setMaxPlayers = 4;
     s_setPublic   = g_PcConfig.onlineSteamPublic ? 1 : 0; /* what this host chose last time */
-    s_setFps      = Coop_FpsDefault(); /* 60, or the player's own unlimited */
     s_setLiving   = g_PcConfig.onlineCoopLiving ? 1 : 0; /* private unless the host chose otherwise */
     Coop_RefreshSaves(); /* default: start a fresh game */
     if (s_fromGame) s_loadIdx = COOP_LOAD_HERE;
@@ -735,10 +704,14 @@ static void Coop_EnterHostSetup(void)
     s_sel         = 0;
 }
 
-/* The Host on row is not shown from a running game: rows shift up by one. */
+/* The Host on row is not shown from a running game: rows shift up by one.
+ * Row 4 was the host's frame rate, which only ever changed the host's own
+ * machine: every player runs at the rate their own config asks for, and
+ * nothing in the sync counts frames. The numbers after it are kept. */
 static int Coop_SetupRow(int i)
 {
-    return s_fromGame ? i + 1 : i;
+    const int r = s_fromGame ? i + 1 : i;
+    return (r >= 4) ? r + 1 : r;
 }
 
 /* Queue the game boot for title.c. Reads the host-setup load choice. */
@@ -1133,11 +1106,8 @@ static void Coop_StartHosting(void)
     }
     g_PcConfig.onlineSteamMaxPlayers = s_setMaxPlayers;
     g_PcConfig.onlineSteamPublic     = s_setPublic;
-    s_hostFps                        = s_setFps;
-    s_hostFpsSet                     = 1;
     g_PcConfig.onlineCoopLiving      = s_setLiving;
-    SH_DBG("[COOP] host mode %d: %d players, %s, fps %d",
-           s_hostMode, s_setMaxPlayers, s_setPublic ? "public" : "private", s_setFps);
+    SH_DBG("[COOP] host mode %d: %d players, %s", s_hostMode, s_setMaxPlayers, s_setPublic ? "public" : "private");
     if (s_hostMode == COOP_HOST_STEAM)
     {
         ShSession_RequestHost();
@@ -1161,7 +1131,6 @@ static void Coop_EnterSplit(void)
     if (s_setMaxPlayers < 2) s_setMaxPlayers = 2;
     if (s_setMaxPlayers > 4) s_setMaxPlayers = 4;
     s_setPublic = 1;
-    s_setFps    = Coop_FpsDefault();
     s_setLiving = g_PcConfig.onlineCoopLiving ? 1 : 0;
     s_splitLaunch = 0;
     if (s_splitPlayAs < 0 || s_splitPlayAs >= Pc_PlayAs_Count())
@@ -1195,8 +1164,6 @@ static void Coop_StartSplit(void)
            s_splitPad, s_splitPlayAs, g_PcConfig.splitLayout, g_PcConfig.splitP2Audio, s_splitOnline);
     g_PcConfig.onlineSteamMaxPlayers = s_setMaxPlayers;
     g_PcConfig.onlineSteamPublic     = s_setPublic;
-    s_hostFps                        = s_setFps;
-    s_hostFpsSet                     = 1;
     g_PcConfig.onlineCoopLiving      = s_setLiving;
     if (s_splitOnline == COOP_SPLIT_SERVER)
     {
@@ -1357,12 +1324,12 @@ int Pc_CoopMenu_RowCount(void)
     {
     case COOP_PAGE_ROOT:       { int r[COOP_ROOT_MAX]; return Coop_RootRows(r); } /* Host, Join, [Split Screen,] [Settings,] Music, Back */
     case COOP_PAGE_SETTINGS:   return 7; /* Living World IP, Living World, Name, Join Messages, Chat, Restart Connection, Back */
-    case COOP_PAGE_HOST_SETUP: return s_fromGame ? 11 : 12; /* [Host on,] Players, Visibility, Living World, FPS, Enemy Damage, Enemy Health, Sync Consumables, Keep Items, Load, Open, Back */
+    case COOP_PAGE_HOST_SETUP: return s_fromGame ? 10 : 11; /* [Host on,] Players, Visibility, Living World, Enemy Damage, Enemy Health, Sync Consumables, Keep Items, Load, Open, Back */
     case COOP_PAGE_INVITE_HOST: return 3; /* Host From Here, Return to Lobby, Cancel */
     case COOP_PAGE_ONLINE:      return s_onlineN + 2; /* the players, Refresh, Back */
     case COOP_PAGE_LOBBY_SAVE:  return 3; /* Save First, Continue Without Saving, Back */
     case COOP_PAGE_SPLIT:      return s_splitOnline ? 9 : 8; /* Pad, Character, Layout, Sound, Load, Online, [Online Settings,] Start, Back */
-    case COOP_PAGE_SPLIT_ONLINE: return 5; /* Players, Visibility, Living World, FPS, Back */
+    case COOP_PAGE_SPLIT_ONLINE: return 4; /* Players, Visibility, Living World, Back */
     case COOP_PAGE_HOST:       return (ShSession_Active() && !ShSession_IsHost()) ? 4 : 6; /* guest: Character, Leave, Back; host: Invite/Code, Character, Start, Close, Back */
     case COOP_PAGE_JOIN:       return 5; /* Browse, Join by IP, Enter code, Steam, Back */
     case COOP_PAGE_ROOMS:      return ShSession_RoomCount() + 2; /* rooms + Refresh + Back */
@@ -1503,7 +1470,6 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         else if (i == 1) snprintf(out, cap, "Max Players:  %d", s_setMaxPlayers);
         else if (i == 2) snprintf(out, cap, "Room List:  %s", s_setPublic ? "Listed" : "Hidden (code only)");
         else if (i == 3) snprintf(out, cap, "Living World:  %s", s_setLiving ? "Shown" : "Private");
-        else if (i == 4) Coop_FpsLabel(out, cap);
         else if (i == 5) snprintf(out, cap, "Enemy Damage:  %d.%02dx", g_PcConfig.onlineEnemyDamagePct / 100, g_PcConfig.onlineEnemyDamagePct % 100);
         else if (i == 6) snprintf(out, cap, "Enemy Health:  %d.%02dx", g_PcConfig.onlineEnemyHealthPct / 100, g_PcConfig.onlineEnemyHealthPct % 100);
         else if (i == 7) snprintf(out, cap, "Sync Consumables:  %s", s_syncNames[g_PcConfig.onlineSyncConsumables & 3]);
@@ -1538,7 +1504,6 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         if (i == 0)      snprintf(out, cap, "Max Players:  %d", s_setMaxPlayers);
         else if (i == 1) snprintf(out, cap, "Room List:  %s", s_setPublic ? "Listed" : "Hidden (code only)");
         else if (i == 2) snprintf(out, cap, "Living World:  %s", s_setLiving ? "Shown" : "Private");
-        else if (i == 3) Coop_FpsLabel(out, cap);
         else             snprintf(out, cap, "Back");
         break;
 
@@ -2053,12 +2018,11 @@ static void Coop_Confirm(void)
         else if (r == 1) { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
         else if (r == 2) { s_setPublic = !s_setPublic; }
         else if (r == 3) { s_setLiving = !s_setLiving; }
-        else if (r == 4) { s_setFps = Coop_FpsNext(s_setFps); }
         else if (r == 5) { Coop_StepScale(&g_PcConfig.onlineEnemyDamagePct, "online_enemy_damage", 1); }
         else if (r == 6) { Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", 1); }
         else if (r == 7) { Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", 1); }
         else if (r == 8) { Coop_StepChoice(&g_PcConfig.onlineKeepItems, 4, "online_keep_items", 1); }
-        else if (r == 9) { if (s_fromGame) Coop_StepSave(1); else Coop_OpenSaves(COOP_PAGE_HOST_SETUP, 9); }
+        else if (r == 9) { if (s_fromGame) Coop_StepSave(1); else Coop_OpenSaves(COOP_PAGE_HOST_SETUP, 8); }
         else if (r == 10) { if (s_fromGame) Coop_LeaveGameForLobby(); else Coop_StartHosting(); } /* Open Room / Lobby */
         else if (s_fromGame) { s_fromGame = 0; ShNetInvite_DropWaiting(); s_page = COOP_PAGE_INGAME; s_sel = 0; }
         else                 { s_page = COOP_PAGE_ROOT; s_sel = 0; }
@@ -2095,7 +2059,6 @@ static void Coop_Confirm(void)
         if (s_sel == 0)      { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
         else if (s_sel == 1) { s_setPublic = !s_setPublic; }
         else if (s_sel == 2) { s_setLiving = !s_setLiving; }
-        else if (s_sel == 3) { s_setFps = Coop_FpsNext(s_setFps); }
         else                 { s_page = COOP_PAGE_SPLIT; s_sel = 6; }
         break;
 
@@ -2441,7 +2404,6 @@ static int Coop_Adjust(int dir)
         case 1: s_setMaxPlayers += dir; if (s_setMaxPlayers > 4) s_setMaxPlayers = 2; if (s_setMaxPlayers < 2) s_setMaxPlayers = 4; return 1;
         case 2: s_setPublic = !s_setPublic; return 1;
         case 3: s_setLiving = !s_setLiving; return 1;
-        case 4: s_setFps = Coop_FpsNext(s_setFps); return 1;
         case 5: Coop_StepScale(&g_PcConfig.onlineEnemyDamagePct, "online_enemy_damage", dir); return 1;
         case 6: Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", dir); return 1;
         case 7: Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", dir); return 1;
@@ -2455,7 +2417,6 @@ static int Coop_Adjust(int dir)
         case 0: s_setMaxPlayers += dir; if (s_setMaxPlayers > 4) s_setMaxPlayers = 2; if (s_setMaxPlayers < 2) s_setMaxPlayers = 4; return 1;
         case 1: s_setPublic = !s_setPublic; return 1;
         case 2: s_setLiving = !s_setLiving; return 1;
-        case 3: s_setFps = Coop_FpsNext(s_setFps); return 1;
         default: return 0;
         }
     case COOP_PAGE_SPLIT:

@@ -3378,15 +3378,14 @@ void MainLoop(void) // 0x80032EE0
                     if (g_GameWork.gameState == GameState_InGame || screenUnlocked)
                     {
                         int effectiveFps;
-                        extern int Pc_CoopMenu_FpsCap(int own); /* co-op: 60, or the player's own unlimited */
 
                         /* vsync + explicit refresh rate: let the display pacing be the cap */
                         if (g_PcConfig.vsync != 0 && g_PcConfig.refreshRate > 0)
                             effectiveFps = g_PcConfig.refreshRate;
-                        else if (g_DebugUnlockFps || Pc_CoopMenu_FpsCap(g_PcConfig.fpsCap) == 0)
+                        else if (g_DebugUnlockFps || g_PcConfig.fpsCap == 0)
                             effectiveFps = 0; /* uncapped */
                         else
-                            effectiveFps = Pc_CoopMenu_FpsCap(g_PcConfig.fpsCap);
+                            effectiveFps = g_PcConfig.fpsCap;
 
                         /* Menus, map and puzzle screens have no simulation to pace,
                          * so the fps cap may only RAISE them above the old hard 60fps
