@@ -529,9 +529,9 @@ static void Coop_OpenSaves(int from, int row)
 static const char* const s_syncNames[4] = { "Start Only", "No", "Yes", "Start Only" };
 static const char* const s_keepNames[4] = { "Host Only", "No", "Halved", "Yes" };
 static const char* const s_syncHints[3] = {
-    "Items are synced at the start, but independent afterwards",
+    "Items are synced at the start and on pick up; each player's own count after",
     "Only key items are synced",
-    "Items are synced at start and on pick up"
+    "As Start Only, and a respawned guest gets the host's health items and ammo"
 };
 static const char* const s_keepHints[4] = {
     "Only the host keeps consumables when respawning",

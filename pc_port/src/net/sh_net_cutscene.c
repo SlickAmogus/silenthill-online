@@ -745,6 +745,15 @@ static void Cut_PickupSettle(void)
     b[1] = (unsigned char)s_pickItem;
     b[2] = (unsigned char)(Cut_InvTotal(s_pickItem) > s_pickHad);
     ShSession_SendGame(SHNET_MSG_S_CTRL, b, 3, 0, 1);
+    {
+        /* The same line the partners read, so everyone's list is the same. */
+        extern const char* Pc_ItemDisplayName(u8 id);
+        const char* item = Pc_ItemDisplayName((u8)s_pickItem);
+        char        line[128];
+        if (item == NULL || item[0] == ' ') item = "an item";
+        snprintf(line, sizeof(line), b[2] ? "%s picked up %s" : "%s left %s", Cut_NameOf(ShSession_SelfId()), item);
+        ShNet_PostLocalEvent(line);
+    }
     SH_DBG("[CUTSCENE] pickup of item %d: %s; told the room", s_pickItem, b[2] ? "taken" : "left");
     s_pickItem = -1;
 }
