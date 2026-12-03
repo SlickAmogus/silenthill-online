@@ -85,6 +85,8 @@ void        Pc_CoopMenu_Confirm(void);
  * frame and performs the actual New Game / load boot. Returns 0 none, 1 new
  * game, 2 load (save name written to outName), and clears the request. */
 int         Pc_CoopMenu_TakeStartRequest(char* outName, int cap);
+/* The difficulty a hosted New Game starts on: 0 easy, 1 normal, 2 hard. */
+int         Pc_CoopMenu_NewGameDifficulty(void);
 
 /* Music for the front end (pc_coop_music.c): the results-screen piece while
  * the multiplayer menu is up or a room is waited in at the title. Once a
