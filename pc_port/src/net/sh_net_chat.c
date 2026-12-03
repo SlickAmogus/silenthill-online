@@ -486,6 +486,17 @@ void ShNetChat_OpenTouch(void)
     {
         return;
     }
+#if !defined(__EMSCRIPTEN__)
+    /* The menus' Open Chat rows call this on every platform. With no screen
+     * keyboard there are no text events to wait for (text input is stopped at
+     * startup), and the text-event path has no channel key: the box opened
+     * from a menu took no letters and no Tab on a PC. There the key-state
+     * path types, as it does for the chat key. */
+    if (!SDL_HasScreenKeyboardSupport())
+    {
+        return;
+    }
+#endif
     Chat_BeginTextEvents();
 }
 
