@@ -1169,6 +1169,17 @@ void ShNetCut_OnDispatch(void)
     {
         return;
     }
+    /* A room or map load has just begun: its handler switched the game to
+     * the load screen, which puts the state back to plain gameplay for the
+     * rest of that frame, and the rows are offered once more with the player
+     * still where they left from. A scene that the load's own flag unlocks
+     * (Nowhere's third floor) was announced from the elevator car that way,
+     * and partners were placed in the car to join it. Nothing starts here:
+     * the row is offered again when the load is over. */
+    if (g_GameWork.gameState != GameState_InGame)
+    {
+        return;
+    }
     row = (int)(g_MapEventData - g_MapOverlayHdr.mapEvents);
     if (g_MapEventSysState == SysState_LoadRoom || g_MapEventSysState == SysState_LoadOverlay)
     {
