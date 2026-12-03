@@ -2766,13 +2766,36 @@ int Pc_SkinChara_HeroLightOffset(s32 offQ12[3])
     return hero->lightOff[0] | hero->lightOff[1] | hero->lightOff[2];
 }
 
+static int Skin_GunAdjust(const PcSkinChara* hero, MATRIX* adj);
+
 int Pc_SkinChara_HeroGunAdjust(MATRIX* adj)
+{
+    return Skin_GunAdjust(g_PcConfig.allowLooseFiles ? Skin_CurrentHero() : NULL, adj);
+}
+
+/* A partner's body wears the file they named (Pc_SkinChara_SetDrawSkin), and
+ * the weapon in its hand was drawn at Harry's fist, inside that model's own
+ * hand: only the barrel showed. */
+int Pc_SkinChara_FileGunAdjust(const char* file, MATRIX* adj)
+{
+    int i;
+
+    if (file == NULL || file[0] == '\0' || !g_PcConfig.allowLooseFiles)
+        return 0;
+    for (i = 0; i < s_charaCount; i++)
+    {
+        if (s_chara[i].state == 1 && strcmp(s_chara[i].file, file) == 0)
+            return Skin_GunAdjust(&s_chara[i], adj);
+    }
+    return 0;
+}
+
+static int Skin_GunAdjust(const PcSkinChara* hero, MATRIX* adj)
 {
     /* The twist turns about the middle of the handgun's grip, so the weapon
      * stays in the fist. In the hand frame +z runs down the forearm and +x
      * away from the body; 2.55 units to the centimetre at Harry's height. */
     static const float pivot[3] = { 3.5f, 4.0f, 29.0f };
-    const PcSkinChara* hero = g_PcConfig.allowLooseFiles ? Skin_CurrentHero() : NULL;
     float o[3], r[3][3], rz[3][3], ry[3][3], rx[3][3], t2[3][3];
     float tw, pt, yw;
     int i, k;
