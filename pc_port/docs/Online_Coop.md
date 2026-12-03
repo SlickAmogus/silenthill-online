@@ -23,8 +23,7 @@ Open **Multiplayer** on the title screen.
 Then **Max Players**, whether the room is **Listed** or hidden (code only),
 **Living World** (Private by default: just you and your friends, no
 strangers' ghosts or messages; Shown makes the game part of the living
-world), the **Frame Rate** (60 by default, Unlimited when that is your own setting, or 30; guests and split-screen Player 2 run at 60 or their own unlimited),
-and **Start From**: a New Game or any of your single-player saves. The row
+world), and **Start From**: a New Game or any of your single-player saves. The row
 names where the save is; Enter, a click or a tap opens the list of every
 save, newest first, each with its location, play time, save number,
 difficulty (and Next Fear or clears) and the card it is on, and picking
@@ -129,7 +128,7 @@ saves), and **Online**:
 | Online | What happens |
 |---|---|
 | Off | The game starts as soon as Player 2's window is in. The room still lives on this PC, so a friend can join by IP, before or during the game. |
-| This PC | The room lives on this PC and waits in the lobby until you press Start Game. Friends join by IP; **Online Settings** sets the player count, the room list, the living world and the FPS lock. |
+| This PC | The room lives on this PC and waits in the lobby until you press Start Game. Friends join by IP; **Online Settings** sets the player count, the room list and the living world. |
 | Server | The room is opened on your configured server; Player 2's window joins it there by its code, as do your friends (room list, code), and the lobby waits for Start Game. |
 
 Then **Start Split Screen**. The game launches a second copy of itself for
