@@ -202,6 +202,7 @@ s_PcConfig g_PcConfig = {
     .immersiveFpsHeadTracking = 0, /* FPS view follows head-bone rotation (experiment, off by default) */
     .control2d               = 0, /* 2D screen-relative movement (experiment, off by default) */
     .control2dSnap           = 0, /* 2D control turns into the direction (0), doesn't snap */
+    .control2dHold           = 1, /* fixed cameras: a held direction is a straight world line */
     .minimap                 = 0, /* minimap overlay off by default */
     .anisoLevel              = 8,
     .shadowMapSize           = 1024,
@@ -654,6 +655,39 @@ const s_PcConfig* PcConfig_Defaults(void)
     return &s_PcConfigDefaults;
 }
 
+/* Trees whose build does not generate the template (other build systems) keep
+ * the old behaviour: no file, defaults, nothing saved. */
+#if defined(__has_include)
+#if __has_include("sh_config_default.inc")
+static const unsigned char s_PcConfigTemplate[] = {
+#include "sh_config_default.inc"
+};
+#define PC_HAVE_CONFIG_TEMPLATE 1
+#endif
+#endif
+
+/* Every save edits the existing file line by line, so with no file nothing
+ * the player changes in game is kept. The launcher writes this same template
+ * when it finds none; a start without the launcher has to do it here. */
+static int PcConfig_WriteTemplate(const char* path)
+{
+#ifdef PC_HAVE_CONFIG_TEMPLATE
+    FILE* out = fopen(path, "wb");
+    int   ok;
+
+    if (!out)
+        return 0;
+    ok = fwrite(s_PcConfigTemplate, 1, sizeof(s_PcConfigTemplate), out) == sizeof(s_PcConfigTemplate);
+    fclose(out);
+    if (!ok)
+        remove(path);
+    return ok;
+#else
+    (void)path;
+    return 0;
+#endif
+}
+
 void PcConfig_Load(const char* path)
 {
     /* g_PcConfig still holds the static initializer here — capture it. */
@@ -665,6 +699,8 @@ void PcConfig_Load(const char* path)
     }
 
     FILE* f = fopen(path, "r");
+    if (!f && !PC_SIMPLE_IN_GAME_ONLY && PcConfig_WriteTemplate(path))
+        f = fopen(path, "r");
     if (!f)
     {
         /* The very first start: nothing to save into yet (the saves find no
@@ -768,6 +804,16 @@ void PcConfig_Load(const char* path)
         {
             int v = atoi(value);
             if (v >= 0) g_PcConfig.refreshRate = v;
+        }
+        else if (strcmp(key, "frame_interp") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.frameInterp = (v < 0 || v > 2) ? 0 : v;
+        }
+        else if (strcmp(key, "frame_interp_fps") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.frameInterpFps = (v < 0) ? 0 : v;
         }
         else if (strcmp(key, "fps_cap") == 0)
         {
@@ -1299,6 +1345,10 @@ void PcConfig_Load(const char* path)
             if (v > 1.0f) v = 1.0f;
             g_PcConfig.postProcessIntensity = v;
         }
+        else if (strcmp(key, "quicksave_boss") == 0)
+        {
+            g_PcConfig.quickSaveBoss = (atoi(value) != 0);
+        }
         else if (strcmp(key, "post_process_scale") == 0)
         {
             float v = (float)atof(value);
@@ -1710,6 +1760,10 @@ void PcConfig_Load(const char* path)
         {
             g_PcConfig.control2dSnap = (atoi(value) != 0);
         }
+        else if (strcmp(key, "control_2d_hold") == 0)
+        {
+            g_PcConfig.control2dHold = (atoi(value) != 0);
+        }
         else if (strcmp(key, "minimap") == 0)
         {
             /* 0 = off, 1 = square, 2 = circle. Older configs only ever wrote
@@ -1801,6 +1855,73 @@ else if (strcmp(key, "enable_plugins") == 0)
         {
             int v = atoi(value);
             g_PcConfig.shadowMapSize = (v < 256) ? 256 : ((v > PC_SHADOW_MAP_MAX) ? PC_SHADOW_MAP_MAX : v);
+        }
+        else if (strcmp(key, "rt_shadows") == 0)
+        {
+            g_PcConfig.rtShadows = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "rt_reflections") == 0)
+        {
+            g_PcConfig.rtReflections = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "rt_ao") == 0)
+        {
+            g_PcConfig.rtAo = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "rt_denoise") == 0)
+        {
+            g_PcConfig.rtDenoise = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "rt_gi") == 0)
+        {
+            g_PcConfig.rtGi = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "rt_gi_samples") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.rtGiSamples = (v < 1) ? 1 : ((v > 8) ? 8 : v);
+        }
+        else if (strcmp(key, "rt_gi_strength") == 0)
+        {
+            float v = (float)atof(value);
+            g_PcConfig.rtGiStrength = (v < 0.0f) ? 0.0f : ((v > 10.0f) ? 10.0f : v);
+        }
+        else if (strcmp(key, "rt_ao_samples") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.rtAoSamples = (v < 1) ? 1 : ((v > 16) ? 16 : v);
+        }
+        else if (strcmp(key, "rt_ao_strength") == 0)
+        {
+            float v = (float)atof(value);
+            g_PcConfig.rtAoStrength = (v < 0.0f) ? 0.0f : ((v > 1.0f) ? 1.0f : v);
+        }
+        else if (strcmp(key, "rt_ao_radius") == 0)
+        {
+            float v = (float)atof(value);
+            g_PcConfig.rtAoRadius = (v < 8.0f) ? 8.0f : ((v > 2000.0f) ? 2000.0f : v);
+        }
+        else if (strcmp(key, "pbr_parallax_depth") == 0)
+        {
+            /* How deep a height map (_h.png) goes, in centimetres; 0 = off.
+             * The renderer works in 1/256 m. */
+            extern float g_PsyX_ParallaxDepth;
+            float        v = (float)atof(value);
+            g_PsyX_ParallaxDepth = ((v < 0.0f) ? 0.0f : ((v > 20.0f) ? 20.0f : v)) * 2.56f;
+        }
+        else if (strcmp(key, "rt_half_resolution") == 0)
+        {
+            g_PcConfig.rtHalfRes = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "rt_shadow_samples") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.rtShadowSamples = (v < 1) ? 1 : ((v > 16) ? 16 : v);
+        }
+        else if (strcmp(key, "rt_shadow_softness") == 0)
+        {
+            float v = (float)atof(value);
+            g_PcConfig.rtShadowSoftness = (v < 0.0f) ? 0.0f : ((v > 200.0f) ? 200.0f : v);
         }
         else if (strcmp(key, "rt_shadows") == 0)
         {
@@ -2328,9 +2449,9 @@ typedef struct { int native, vsync, fps, filter, msaa, pgxp, flash, shadow, deca
 static void PcConfig_SimplePresetValues(int p, SimplePreset* v)
 {
     const s_PcConfig* d = &s_PcConfigDefaults;
-    /* An RTX preset is one of the ordinary ones with ray tracing on: half
+    /* An RT preset is one of the ordinary ones with ray tracing on: half
      * size and few rays on Normal, the full picture above it. */
-    const int rt = (p == PC_SIMPLE_RTX_NORMAL) ? 1 : ((p == PC_SIMPLE_RTX_HIGH) ? 2 : ((p == PC_SIMPLE_RTX) ? 3 : 0));
+    const int rt = (p == PC_SIMPLE_RT_NORMAL) ? 1 : ((p == PC_SIMPLE_RT_HIGH) ? 2 : ((p == PC_SIMPLE_RT_ULTRA) ? 3 : 0));
     /* Bounce light from High up: it costs about as much again as the
      * occlusion, and Normal traces at half size to save exactly that. */
     static const struct { int half, rays, aoRays, gi; } rtq[4] = { { 0, 4, 4, 0 }, { 1, 2, 3, 0 }, { 0, 4, 4, 2 }, { 0, 8, 8, 4 } };
@@ -2481,6 +2602,20 @@ void PcConfig_SimplePresetApply(int p)
         return;
     PcConfig_SimplePresetValues(p, &v);
     const int wasOriginal = (PcConfig_SimplePresetDetect() == PC_SIMPLE_ORIGINAL);
+
+    g_PcConfig.perPixelLighting   = v.pplight;
+    g_PcConfig.charaPerPixelLight = v.charaPp;
+    if (v.hero >= 0)
+        g_PcConfig.heroLight = v.hero;
+
+    /* The render scale stays the player's to change after; picking a preset
+     * sets it, as picking one sets the resolution. */
+    scale = PC_SIMPLE_KEEPS_SIZE ? 0.0f : PcConfig_SimplePresetScale(p);
+    s_presetScalePending = -1;
+    if (scale > 0.0f)
+        PcConfig_SimpleSetScale(scale);
+    else if (scale < 0.0f)
+        s_presetScalePending = p;
 
     g_PcConfig.perPixelLighting   = v.pplight;
     g_PcConfig.charaPerPixelLight = v.charaPp;

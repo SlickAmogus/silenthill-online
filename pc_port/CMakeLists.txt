@@ -426,13 +426,16 @@ add_custom_command(TARGET SilentHillPC POST_BUILD
 # and ANGLE's Vulkan backend needs companions that are not DLLs at all
 # (vk_swiftshader_icd.json). Copying the directory keeps the deployed set equal
 # to the source set without a reconfigure.
-if(WIN32 AND EXISTS "${CMAKE_SOURCE_DIR}/angle")
+# macOS: the same directory holds libEGL.dylib + libGLESv2.dylib for the
+# renderer=metal backend (ANGLE's Metal device). make_app.sh moves them into
+# Contents/Frameworks when packaging the app.
+if((WIN32 OR APPLE) AND EXISTS "${CMAKE_SOURCE_DIR}/angle")
     add_custom_command(TARGET SilentHillPC POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
                 "${CMAKE_SOURCE_DIR}/angle" "$<TARGET_FILE_DIR:SilentHillPC>"
-        COMMENT "Copying ANGLE runtime (D3D11/Vulkan backends)"
+        COMMENT "Copying ANGLE runtime (translated render backends)"
     )
-    message(STATUS "ANGLE runtime found - D3D11/Vulkan render backends will be available")
+    message(STATUS "ANGLE runtime found - translated render backends (D3D11/Vulkan/Metal) will be available")
 else()
     message(STATUS "No pc_port/angle/ - only the native OpenGL backend will be selectable at runtime")
 endif()
@@ -509,6 +512,21 @@ add_custom_target(gen_build_info ALL
 add_dependencies(SilentHillPC gen_build_info)
 target_include_directories(SilentHillPC PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
+# The commented config.cfg template, compiled in so the game can write it when
+# the file is missing (a package without one, or a deleted one).
+add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/sh_config_default.inc
+    COMMAND ${CMAKE_COMMAND}
+        -DIN_FILE=${CMAKE_SOURCE_DIR}/config.cfg
+        -DOUT_FILE=${CMAKE_BINARY_DIR}/sh_config_default.inc
+        -P ${CMAKE_SOURCE_DIR}/cmake/embed_default_config.cmake
+    DEPENDS ${CMAKE_SOURCE_DIR}/config.cfg ${CMAKE_SOURCE_DIR}/cmake/embed_default_config.cmake
+    COMMENT "Generating sh_config_default.inc"
+)
+add_custom_target(gen_default_config DEPENDS ${CMAKE_BINARY_DIR}/sh_config_default.inc)
+add_dependencies(SilentHillPC gen_default_config)
+target_include_directories(SilentHillPC PRIVATE ${CMAKE_BINARY_DIR})
+
 # =============================================================================
 # Include paths
 # =============================================================================
@@ -535,7 +553,15 @@ endif()
 # libjpeg (for FMV playback - MJPG decoding)
 # =============================================================================
 find_package(PkgConfig QUIET)
-find_library(JPEG_LIBRARY NAMES jpeg turbojpeg)
+# Linux takes the static archive when there is one: the shared library's name
+# and symbol versions differ between distributions (Debian and Ubuntu ship
+# libjpeg.so.8 with LIBJPEG_8.0, Fedora libjpeg.so.62 with LIBJPEG_6.2), so a
+# binary linked against one would not start on the other.
+if(UNIX AND NOT APPLE)
+    find_library(JPEG_LIBRARY NAMES libjpeg.a jpeg turbojpeg)
+else()
+    find_library(JPEG_LIBRARY NAMES jpeg turbojpeg)
+endif()
 find_path(JPEG_INCLUDE_DIR jpeglib.h)
 
 # =============================================================================
