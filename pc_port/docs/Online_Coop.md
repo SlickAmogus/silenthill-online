@@ -23,7 +23,7 @@ Open **Multiplayer** on the title screen.
 Then **Max Players**, whether the room is **Listed** or hidden (code only),
 **Living World** (Private by default: just you and your friends, no
 strangers' ghosts or messages; Shown makes the game part of the living
-world), the **FPS Lock** (60 is the default, and what the sync is tuned for),
+world), the **Frame Rate** (60 by default, Unlimited when that is your own setting, or 30; guests and split-screen Player 2 run at 60 or their own unlimited),
 and **Start From**: a New Game or any of your single-player saves. The row
 names where the save is; Enter, a click or a tap opens the list of every
 save, newest first, each with its location, play time, save number,
