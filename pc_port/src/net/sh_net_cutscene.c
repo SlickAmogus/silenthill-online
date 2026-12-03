@@ -43,6 +43,14 @@
  * may then find the door shut by the flags the first one sent.
  * Cancel turns back.
  *
+ * Moves the game makes by itself (a LoadRoom or LoadOverlay row with no
+ * trigger: an elevator arriving, the way out of a scene's room) take along
+ * the partners standing next to the player who makes one: that player says
+ * which row and from where, and each partner within a few metres runs the
+ * same row. The flags behind such a row are each player's own
+ * (sh_net_npc.c), so without this the one who did not press the elevator's
+ * button stays in the car.
+ *
  * Seats: a scripted scene moves every player along the same path, so they
  * would stand inside each other. Each player's game offsets its OWN model
  * by its seat (the host sits where the script put it, guests a step aside;
@@ -91,6 +99,8 @@
 #define CUT_GATE_GO_MS    5000u   /* a released door has this long to dispatch */
 #define CUT_FOLLOW_MS     20000u  /* the host's "come with me" keeps this long */
 #define CUT_GATE_NEAR     Q12(7.0f)
+#define CUT_AUTO_NEAR_Y   Q12(3.0f) /* an automatic move takes along partners on the same floor only */
+#define CUT_HOST_AWAY     Q12(15.0f) /* a host this far from a map-entry scene is not arriving with us */
 #define CUT_STRAND_MS     30000u  /* a scene step this long unchanged, with everyone else out: stuck */
 #define CUT_STRAND_HARD_MS 5000u  /* after the script's own ending was asked for */
 #define CUT_POSE_FRESH_MS 2000u   /* a partner whose pose is older than this is not ready, and not waited for */
@@ -171,6 +181,8 @@ static const s_EventData* s_gateRow;
 static int          s_gateMap, s_gateIdx;
 static unsigned int s_gateSince;
 static int          s_gateFroze, s_gateGo, s_gateInject, s_gateFollow;
+static int          s_gateAuto;     /* the row being followed is an automatic move, not a door */
+static int          s_autoFollowed; /* the dispatch under way is such a follow: not told on */
 static int          s_gateKind;
 static unsigned int s_gateGoMs;
 static unsigned int s_gatePrevHeld;
@@ -622,8 +634,46 @@ static void Cut_GateEnd(void)
     s_gateRow    = NULL;
     s_gateGo     = 0;
     s_gateFollow = 0;
+    s_gateAuto   = 0;
     s_gateFroze  = 0;
     Cut_Thaw();
+}
+
+/* The row at that index of the map's table, the ones past 128 included
+ * (Nowhere's elevator rows are 164 to 167 on map7_s02). */
+static const s_EventData* Cut_RowAt(int row)
+{
+    int n = 0;
+    if (g_MapOverlayHdr.mapEvents == NULL || row < 0 || row > 255) return NULL;
+    while (n < row && g_MapOverlayHdr.mapEvents[n].triggerType != NO_VALUE) n++;
+    if (n != row || g_MapOverlayHdr.mapEvents[n].triggerType == NO_VALUE) return NULL;
+    return &g_MapOverlayHdr.mapEvents[row];
+}
+
+static int Cut_IsAutoMove(const s_EventData* r)
+{
+    return r != NULL && r->triggerType == TriggerType_None &&
+           (r->sysState == SysState_LoadRoom || r->sysState == SysState_LoadOverlay);
+}
+
+/* state 4: the game is moving me by this row, from here; come if you stand with me. */
+static void Cut_AutoTell(int map, int row)
+{
+    const s_SubCharacter* p = &g_SysWork.playerWork.player;
+    unsigned char         b[16];
+    int                   o = 0, r;
+    b[o++] = SHNET_CTRL_GATE;
+    b[o++] = (unsigned char)map;
+    b[o++] = (unsigned char)row;
+    b[o++] = 4;
+    ShnPutS32(b, &o, p->position.vx);
+    ShnPutS32(b, &o, p->position.vy);
+    ShnPutS32(b, &o, p->position.vz);
+    for (r = 0; r < 2; r++)
+    {
+        ShSession_SendGame(SHNET_MSG_S_CTRL, b, o, 0, 1);
+    }
+    SH_DBG("[CUTSCENE] map %d row %d moves me on its own; told the room", map, row);
 }
 
 /* Through we go: the held row is dispatched by ShNetCut_GateInject. */
@@ -853,9 +903,17 @@ void ShNetCut_GateInject(void)
     g_MapEventData     = (s_EventData*)s_gateRow;
     g_MapEventSysState = (s32)s_gateRow->sysState;
     g_MapEventParam    = s_gateRow->eventParam;
-    Cut_PassedAdd(ShSession_SelfId(), s_gateMap, s_gateIdx);
-    Cut_GateTell(s_gateMap, s_gateIdx, 2);
-    SH_DBG("[CUTSCENE] going through map %d row %d%s", s_gateMap, s_gateIdx, s_gateFollow ? " with the host" : "");
+    if (s_gateAuto)
+    {
+        s_autoFollowed = 1;
+        SH_DBG("[CUTSCENE] taking map %d row %d with a partner", s_gateMap, s_gateIdx);
+    }
+    else
+    {
+        Cut_PassedAdd(ShSession_SelfId(), s_gateMap, s_gateIdx);
+        Cut_GateTell(s_gateMap, s_gateIdx, 2);
+        SH_DBG("[CUTSCENE] going through map %d row %d%s", s_gateMap, s_gateIdx, s_gateFollow ? " with the host" : "");
+    }
     s_gateInject = 1;
     Cut_GateEnd();
 }
@@ -875,6 +933,40 @@ void ShNetCut_GateIn(unsigned long long from, const unsigned char* p, int len)
         return;
     }
     if (map != Cut_MyMap()) return;
+    if (state == 4)
+    {
+        const s_SubCharacter* me = &g_SysWork.playerWork.player;
+        const s_EventData*    r  = Cut_RowAt(row);
+        int                   o  = 4, x, y, z;
+
+        if (len < 16 || !Cut_IsAutoMove(r)) return;
+        x = ShnGetS32(p, &o);
+        y = ShnGetS32(p, &o);
+        z = ShnGetS32(p, &o);
+        /* Only from plain gameplay (the one who told us is already in the
+         * load, and a second copy of the note must not move us twice), alive,
+         * and standing with them. */
+        if (g_GameWork.gameState != GameState_InGame || g_SysWork.sysState != SysState_Gameplay || me->health <= 0 ||
+            (s_gateRow == r && s_gateGo))
+        {
+            return;
+        }
+        if (ABS(x - me->position.vx) > CUT_GATE_NEAR || ABS(z - me->position.vz) > CUT_GATE_NEAR ||
+            ABS(y - me->position.vy) > CUT_AUTO_NEAR_Y)
+        {
+            return;
+        }
+        Cut_GateEnd();
+        s_gateRow    = r;
+        s_gateMap    = map;
+        s_gateIdx    = row;
+        s_gateFollow = 1;
+        s_gateAuto   = 1;
+        s_gateGo     = 1;
+        s_gateGoMs   = now;
+        SH_DBG("[CUTSCENE] %s is moved by map %d row %d; going along", Cut_NameOf(from), map, row);
+        return;
+    }
     if (state == 3)
     {
         /* The host takes everyone through with them. Only the host may, only
@@ -1078,6 +1170,15 @@ void ShNetCut_OnDispatch(void)
         return;
     }
     row = (int)(g_MapEventData - g_MapOverlayHdr.mapEvents);
+    if (g_MapEventSysState == SysState_LoadRoom || g_MapEventSysState == SysState_LoadOverlay)
+    {
+        if (!s_autoFollowed && row >= 0 && row <= 255 && Cut_IsAutoMove(g_MapEventData))
+        {
+            Cut_AutoTell(Cut_MyMap(), row);
+        }
+        s_autoFollowed = 0;
+        return;
+    }
     if (row < 0 || row >= 128)
     {
         return;
@@ -1141,6 +1242,15 @@ static int Cut_WaitForHost(char* who, int cap)
     h = Cut_MemberById(ShSession_HostId());
     if (!h || !h->linked || h->steamId == ShSession_SelfId()) return 0;
     if (h->mapIdx >= 0 && h->mapIdx != Cut_MyMap()) return 0;
+    /* On this map, out of any scene and far from here: the host is not
+     * arriving with us and will never announce this row (a guest who rode
+     * the elevator alone stood frozen for the whole hold). */
+    if (h->mapIdx >= 0 && h->sceneState == 0 && Cut_PoseFresh(h, ShNetPlat_Millis()) &&
+        (ABS(h->x - g_SysWork.playerWork.player.position.vx) > CUT_HOST_AWAY ||
+         ABS(h->z - g_SysWork.playerWork.player.position.vz) > CUT_HOST_AWAY))
+    {
+        return 0;
+    }
     if (who) snprintf(who, (size_t)cap, "%s", h->name[0] ? h->name : "the host");
     return 1;
 }
@@ -1386,6 +1496,7 @@ void ShNetCut_Tick(void)
         Cut_WaitEnd("no game");
         s_heldThisFrame = 0;
         s_gateInject    = 0;
+        s_autoFollowed  = 0;
         return;
     }
     if (Cut_MyMap() != s_playedMap)
