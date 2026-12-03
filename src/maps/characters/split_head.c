@@ -22,6 +22,39 @@ void SplitHead_Update(s_SubCharacter* splitHead, s_AnmHeader* anmHdr, GsCOORDINA
         SplitHead_Init(splitHead);
     }
 
+#ifdef SH_PC_PORT
+    {
+        /* Co-op: the eaten player respawns instead of meeting the game over,
+         * which was the eat's only way out (SplitHeadFlag_1/9 are never
+         * cleared). Once the victim has died and stood up again, the boss lets
+         * go and fights on, as it would after a bite that missed. */
+        extern int  g_PcCoopGame;
+        static bool s_pcEatenDied = false;
+
+        if (!(splitHeadProps.flags & SplitHeadFlag_1))
+        {
+            s_pcEatenDied = false;
+        }
+        else if (g_PcCoopGame)
+        {
+            if (g_SysWork.playerWork.player.health <= Q12(0.0f))
+            {
+                s_pcEatenDied = true;
+            }
+            else if (s_pcEatenDied)
+            {
+                s_pcEatenDied = false;
+                splitHeadProps.flags &= ~(SplitHeadFlag_1 | SplitHeadFlag_9);
+                if (splitHead->health > Q12(0.0f))
+                {
+                    splitHead->model.anim.status = ANIM_STATUS(SplitHeadAnim_StandIdle, false);
+                }
+                SH_DBG("[SPLITHEAD] the eaten player is back: the boss lets go");
+            }
+        }
+    }
+#endif
+
     if (g_DeltaTime != Q12(0.0f))
     {
         SplitHead_DamageTake(splitHead);
@@ -175,6 +208,23 @@ void sharedFunc_800CF990_1_s05(s_SubCharacter* splitHead)
     splitHeadProps.flags &= ~(SplitHeadFlag_8 | SplitHeadFlag_7);
 }
 
+#ifdef SH_PC_PORT
+/* The mouth opens 1500 below full health (25500 -> 24000). Co-op multiplies
+ * the boss's health (online_enemy_health) but left this line where it was, so
+ * at 1.5x it took 14250 to open the mouth instead of 2250. */
+static s32 SplitHead_PcPhaseLine(void)
+{
+    extern int g_PcCoopGame;
+    extern int ShNet_CoopEnemyHealthPct(void);
+
+    if (g_PcCoopGame)
+    {
+        return (s32)((24000LL * ShNet_CoopEnemyHealthPct()) / 100);
+    }
+    return 24000;
+}
+#endif
+
 void SplitHead_DamageTake(s_SubCharacter* splitHead)
 {
     u8  isPlayerDead;
@@ -245,7 +295,7 @@ void SplitHead_DamageTake(s_SubCharacter* splitHead)
      * Player_DisableDamage(health == 0) made Harry immune to every bite. No
      * weapon reaches this in one hit, so the order only matters there: death
      * wins. */
-    if (splitHead->health < 24000 && splitHead->health != 0 && !(splitHeadProps.flags & SplitHeadFlag_4))
+    if (splitHead->health < SplitHead_PcPhaseLine() && splitHead->health != 0 && !(splitHeadProps.flags & SplitHeadFlag_4))
 #else
     if (splitHead->health < 24000 && !(splitHeadProps.flags & SplitHeadFlag_4))
 #endif
@@ -255,7 +305,14 @@ void SplitHead_DamageTake(s_SubCharacter* splitHead)
     }
     else if (splitHead->health == Q12(0.0f))
     {
-        if (ANIM_STATUS_IDX_GET(splitHead->model.anim.status) == SplitHeadAnim_BiteAttack)
+        if (ANIM_STATUS_IDX_GET(splitHead->model.anim.status) == SplitHeadAnim_BiteAttack
+#ifdef SH_PC_PORT
+            /* Co-op only: the eat loop (14) has no way into the death states
+             * of SplitHead_Control_6, so the defeat flag never came. On the
+             * PlayStation the boss cannot die while it eats. */
+            || ANIM_STATUS_IDX_GET(splitHead->model.anim.status) == SplitHeadAnim_14
+#endif
+           )
         {
             splitHead->model.anim.status = ANIM_STATUS(SplitHeadAnim_8, false);
         }
