@@ -1438,6 +1438,13 @@ static const u16 s_flagLocal[] = {
     428, 452, 454, 455, 476, 496, 497, 525, 549, 553, 554, 560, 575, 576, 591, 592, 593
 };
 
+static int Npc_FlagLocal(int idx);
+
+int Pc_NetNpc_FlagLocal(int idx)
+{
+    return Npc_FlagLocal(idx);
+}
+
 static int Npc_FlagLocal(int idx)
 {
     unsigned i;
