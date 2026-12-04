@@ -643,6 +643,10 @@ static void Npc_PutEntry(shn_u8* b, int* o, int slot)
     }
 }
 
+/* The map our last snapshot was for: a map load has already moved the save on
+ * by the time Pc_NetNpc_Reset lets that map's monsters go. */
+static int s_ownMap = -1;
+
 static void Npc_OwnerSend(void)
 {
     static unsigned int s_lastMs;
@@ -687,6 +691,7 @@ static void Npc_OwnerSend(void)
         ShnPutU8(b, &o, SHNET_NPC_SNAP);
         ShnPutU32(b, &o, now);
         ShnPutU8(b, &o, (shn_u8)g_SavegamePtr->mapIdx);
+        s_ownMap = g_SavegamePtr->mapIdx;
         ShnPutU8(b, &o, (shn_u8)cnt);
         ShnPutU16(b, &o, ++s_seq);
         ShnPutU32(b, &o, (shn_u32)g_SavegamePtr->ovlEnemyStates[g_SavegamePtr->mapIdx]);
@@ -875,6 +880,33 @@ int Pc_NetNpc_IsPuppet(int slot)
 void Pc_NetNpc_Reset(void)
 {
     int k;
+    {
+        /* Say which monsters we let go, before the slots are wiped. Silent,
+         * the partner's puppets stood frozen through our fade and load until
+         * NPC_GONE_MS ran out, which is the second-long stop a partner saw
+         * when we walked into their room. */
+        shn_u32 mask = 0;
+        for (k = 0; k < NPC_COUNT_MAX; k++)
+        {
+            const s_SubCharacter* npc = &g_SysWork.npcs[k];
+            if (s_tracked[k] && npc->model.charaId == (e_CharaId)s_trackChara[k] && npc->health > 0 &&
+                npc->field_40 >= 0 && npc->field_40 < NPC_ROWS)
+            {
+                mask |= 1u << npc->field_40;
+            }
+        }
+        if (mask != 0 && s_ownMap >= 0 && g_PcCoopGame && ShSession_Active() && ShSession_MemberCount() >= 2)
+        {
+            shn_u8 b[8];
+            int    o = 0;
+            ShnPutU8(b, &o, SHNET_NPC_RELEASE);
+            ShnPutU8(b, &o, (shn_u8)s_ownMap);
+            ShnPutU32(b, &o, mask);
+            ShSession_SendGame(SHNET_MSG_S_NPC, b, o, 0, 1);
+            SH_DBG("[NETNPC] letting go of rows 0x%08x on map %d", (unsigned)mask, s_ownMap);
+        }
+        s_ownMap = -1;
+    }
     for (k = 0; k < NPC_COUNT_MAX; k++)
     {
         s_slotRow[k] = -1;
@@ -1691,6 +1723,13 @@ static int Npc_Adopt(int row)
     dx  = (long long)g_SysWork.playerWork.player.position.vx - s.x;
     dz  = (long long)g_SysWork.playerWork.player.position.vz - s.z;
     myD = dx * dx + dz * dz;
+    {
+        /* Not from beyond our own spawn ring: a player in another room who
+         * took a room's monsters let them go again on walking into it, and
+         * the room's next spawn belongs to whoever is there. */
+        const long long ring = Pc_LongViewActive() ? Q12(30.0f) : Q12(22.0f);
+        if (myD > ring * ring) return 0;
+    }
     n   = ShSession_MemberCount();
     for (i = 0; i < n; i++)
     {
@@ -1760,6 +1799,18 @@ void Pc_NetNpc_GameTick(void)
         {
             if (buf[0] == SHNET_NPC_SNAP)     Npc_SnapIn(from, buf + 1, len - 1);
             else if (buf[0] == SHNET_NPC_ATK) Npc_ApplyAttack(from, buf + 1, len - 1);
+            else if (buf[0] == SHNET_NPC_RELEASE && len >= 6 && buf[1] == (shn_u8)g_SavegamePtr->mapIdx)
+            {
+                int          o    = 2;
+                const shn_u32 mask = ShnGetU32(buf, &o);
+                for (r = 0; r < NPC_ROWS; r++)
+                {
+                    if ((mask & (1u << r)) && s_pup[r].used && s_pup[r].owner == from)
+                    {
+                        s_pup[r].seenMs = ShNetPlat_Millis() - NPC_GONE_MS - 1u; /* taken over (or freed) below */
+                    }
+                }
+            }
         }
         else if (type == SHNET_MSG_S_NPC_HIT && role != PC_NETNPC_NONE)
         {
