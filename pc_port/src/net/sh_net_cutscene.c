@@ -985,6 +985,7 @@ void ShNetCut_GateIn(unsigned long long from, const unsigned char* p, int len)
             snprintf(line, sizeof(line), "%s is waiting for you at a gate", Cut_NameOf(from));
             ShNet_PostLocalEvent(line);
         }
+        SH_DBG("[CUTSCENE] %s is waiting at map %d row %d (a story door)", Cut_NameOf(from), map, row);
         return;
     }
     if (map != Cut_MyMap()) return;
