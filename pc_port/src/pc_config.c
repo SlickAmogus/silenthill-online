@@ -2054,7 +2054,7 @@ else if (strcmp(key, "enable_plugins") == 0)
             if (strlen(value) < sizeof(g_PcConfig.defaultFont))
             {
                 strncpy(g_PcConfig.defaultFont, value, sizeof(g_PcConfig.defaultFont) - 1);
-                g_PcConfig.defaultFont[sizeof(g_PcConfig.defaultFont) - 1] = ' ';
+                g_PcConfig.defaultFont[sizeof(g_PcConfig.defaultFont) - 1] = '\0';
             }
         }
         else if (strcmp(key, "ra_sfx") == 0)
