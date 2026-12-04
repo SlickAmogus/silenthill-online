@@ -172,7 +172,7 @@ void GameState_InGame_Update(void) // 0x80038BD4
 #ifdef SH_PC_PORT
     /* Pause left by a route other than its own exits (death, the debug save
      * combo): the next pause must open fresh, and the capture must run again. */
-    if (g_SysWork.sysState != SysState_GamePaused && !Pc_PauseMenu_ReturnPending())
+    if (g_SysWork.sysState != SysState_GamePaused && !Pc_PauseMenu_ReturnPending() && !Pc_PauseMenu_LiveOpen())
     {
         Pc_PauseMenu_Reset();
     }
@@ -686,12 +686,11 @@ void SysState_Gameplay_Update(void) // 0x80038BD4
 #endif
 
 #ifdef SH_PC_PORT
-    /* Co-op guest: the pause button asks the host instead of stopping the
-     * world; the host's own pause arrives as ShNet_CoopPauseEnter. */
+    /* Co-op guest: the pause menu opens over a world that goes on, which
+     * is everyone's; the host's own pause arrives as ShNet_CoopPauseEnter. */
     if ((g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.pause) && ShNet_PauseBlocked())
     {
-        extern void ShNet_CoopRequestPause(void);
-        ShNet_CoopRequestPause();
+        Pc_PauseMenu_OpenLive();
     }
     ShNetCut_GateInject(); /* co-op: a story door whose wait is over */
 #endif
@@ -920,7 +919,7 @@ void SysState_OptionsMenu_Update(void) // 0x80039344
 #ifdef SH_PC_PORT
     /* Entered from the pause menu: the world stays frozen behind the fade, as
      * it is in pause, until the options screen takes over. */
-    if (Pc_PauseMenu_ReturnPending())
+    if (Pc_PauseMenu_ReturnPending() && !Pc_PauseMenu_LiveOpen())
     {
         extern int g_PsxPresentLastFrame;
         g_SysWork.bgmStatusFlags |= BgmStatusFlag_Pause;

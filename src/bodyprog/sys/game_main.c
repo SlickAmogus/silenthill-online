@@ -683,7 +683,8 @@ static void Pc_TpsCamera_Apply(void)
          * and the view span round under it in every camera but the classic one. */
         extern int g_PsxPresentLastFrame;
         int frozen = (g_PcConsoleInputActive && !ShNet_LiveWorld()) || g_PcQuickOptionsActive ||
-                     g_PsxPresentLastFrame || Pc_CoopMenu_InGame() || ShNetVoice_MenuOpen();
+                     g_PsxPresentLastFrame || Pc_CoopMenu_InGame() || ShNetVoice_MenuOpen() ||
+                     Pc_PauseMenu_LiveOpen();
 
         SDL_GetRelativeMouseState(&mdx, &mdy);
         if (frozen) { mdx = 0; mdy = 0; }
@@ -2695,6 +2696,21 @@ void MainLoop(void) // 0x80032EE0
             }
         }
 
+        /* A co-op guest's pause menu, over a world that goes on: it has the
+         * pad, as the co-op menu below does. */
+        if (Pc_PauseMenu_LiveOpen()) {
+            Pc_PauseMenu_LiveFrame();
+            s_pcQoHeldStash      = g_Controller0->heldBtnFlags;
+            s_pcQoHeldStashValid = 1;
+            g_Controller0->heldBtnFlags        = 0;
+            g_Controller0->clickedBtnFlags     = 0;
+            g_Controller0->releasedBtnFlags    = 0;
+            g_Controller0->pulsedBtnFlags      = 0;
+            g_Controller0->pulsedGuiBtnFlags   = 0;
+            g_Controller0->sticks_20.rawData_0 = 0;
+            g_Controller0->sticks_24.rawData_0 = 0;
+        }
+
         /* Co-op in-game menu (M): a floating overlay over the live session. It
          * NEVER freezes the game -- pausing a shared world is the one thing it
          * must not do -- so it only swallows the pad while open so Harry does not
@@ -2853,7 +2869,7 @@ void MainLoop(void) // 0x80032EE0
                 (g_PcConfig.disableDpadMovement &&
                  g_GameWork.gameState == GameState_InGame &&
                  g_SysWork.sysState   == SysState_Gameplay &&
-                 !g_PcQuickOptionsActive && !Pc_CoopMenu_InGame()) ? 1 : 0;
+                 !g_PcQuickOptionsActive && !Pc_CoopMenu_InGame() && !Pc_PauseMenu_LiveOpen()) ? 1 : 0;
         }
 
         /* Mouse cursor: drive free-cursor puzzles + the main menu from the mouse.
@@ -3121,7 +3137,7 @@ void MainLoop(void) // 0x80032EE0
              * on the same tick. */
             if (g_GameWork.gameState == GameState_InGame &&
                 g_SysWork.sysState == SysState_Gameplay &&
-                Pc_PauseMenu_TakeReturn())
+                Pc_PauseMenu_TakeReturn() && !Pc_PauseMenu_LiveOpen())
             {
                 SysWork_StateSetNext(SysState_GamePaused);
             }
