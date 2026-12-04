@@ -89,6 +89,7 @@ typedef char shn_static_assert_widths[
  * from anyone. */
 #define SHNET_NPC_SNAP 1
 #define SHNET_NPC_ATK  2
+#define SHNET_NPC_RELEASE 3 /* map, u32 row mask: these are no longer mine (a room load) */
 #define SHNET_SERVER_MAX   32
 #define SHNET_MOTD_MAX     128
 #define SHNET_REJECT_MAX   96
