@@ -21,6 +21,8 @@ int         Pc_Cheats_ListIsButton(int page, int idx);
 const char* Pc_Cheats_ListName(int page, int idx, int i);
 int         Pc_Cheats_ListGet(int page, int idx);
 void        Pc_Cheats_ListSet(int page, int idx, int i);
+/* Every cheat off (Unlimited enemies back to the given value). 1 if any was on. */
+int         Pc_Cheats_Reset(int unlimitedEnemies, const char* why);
 
 /* Big head mode: every human character's head bone drawn 2x. Toggle from the
  * Cheats page or the BIGHEAD console command; applied right after a

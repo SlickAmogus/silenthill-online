@@ -11,6 +11,7 @@
 #include "bodyprog/collision/ray.h"
 #include "pc_combat.h"
 #include "pc_config.h"
+#include "pc_pause_menu.h"
 #include "pc_bind_input.h"
 #include "bodyprog/item_screens.h"
 #include "sh_log.h"      /* SH_DBG */
@@ -916,7 +917,7 @@ void Pc_RearLookUpdate(void)
     g_PcRearLookActive = (held && g_DebugThirdPersonCam && !g_PcFpsCam &&
                           g_GameWork.gameState == GameState_InGame &&
                           g_SysWork.sysState   == SysState_Gameplay &&
-                          !Pc_ConsoleIsOpen() && !g_PcQuickOptionsActive && !Pc_CoopMenu_InGame() &&
+                          !Pc_ConsoleIsOpen() && !g_PcQuickOptionsActive && !Pc_CoopMenu_InGame() && !Pc_PauseMenu_LiveOpen() &&
                           !Pc_TextInputActive()) ? 1 : 0;
 }
 
