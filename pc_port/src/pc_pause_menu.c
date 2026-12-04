@@ -62,6 +62,11 @@ static int    s_returnPending;
 static int    s_quickMenuPending;
 /* SAVE, LOAD or EXIT -> Yes chosen; carried out once the fade-out is black. */
 static PmAction s_fadeAct;
+/* A co-op guest's pause: the same menu over a world that goes on, since that
+ * world is everyone's (the host's pause still stops it for all). Set while the
+ * menu is up and while a screen it opened (OPTION, SAVE) is away. */
+static int    s_live;
+static int    s_liveNoDraw;
 
 static int Scaled(int v, s32 scale)
 {
@@ -137,6 +142,10 @@ int Pc_PauseMenu_TakeReturn(void)
     int pending = s_returnPending;
 
     s_returnPending = 0;
+    if (pending && s_live)
+    {
+        SD_Call(4); /* back over the live world: the screen's mute lifts */
+    }
     return pending;
 }
 
@@ -156,6 +165,69 @@ void Pc_PauseMenu_Reset(void)
     s_open                 = 0;
     s_blink                = 0;
     s_fadeAct              = PM_ACT_NONE;
+    s_live                 = 0;
+}
+
+int Pc_PauseMenu_LiveOpen(void)
+{
+    return s_live;
+}
+
+void Pc_PauseMenu_OpenLive(void)
+{
+    if (!s_live)
+    {
+        s_live = 1;
+        s_open = 0;
+        SH_DBG("[PAUSE] a guest's pause: the world goes on");
+    }
+}
+
+static void PauseMenu_LiveClose(void)
+{
+    Nm_TextBucketMark2d(0);
+    s_live    = 0;
+    s_open    = 0;
+    s_blink   = 0;
+    s_fadeAct = PM_ACT_NONE;
+}
+
+/* Before the world's update: the menu's input. The world's own update then
+ * sees no buttons (MainLoop swallows the pad while this is open). */
+void Pc_PauseMenu_LiveFrame(void)
+{
+    if (!s_live || s_returnPending)
+    {
+        return;
+    }
+    if (g_GameWork.gameState != GameState_InGame || g_SysWork.sysState != SysState_Gameplay ||
+        g_SysWork.playerWork.player.health <= Q12(0.0f))
+    {
+        /* A scene, a death, a load or the host's pause took over. */
+        if (s_fadeAct == PM_ACT_NONE)
+        {
+            PauseMenu_LiveClose();
+        }
+        else
+        {
+            Pc_PauseMenu_Update();
+        }
+        return;
+    }
+    s_liveNoDraw = 1;
+    Pc_PauseMenu_Update();
+    s_liveNoDraw = 0;
+}
+
+static void PauseMenu_Draw(void);
+
+/* After the world's update, over it. */
+void Pc_PauseMenu_LiveDraw(void)
+{
+    if (s_live && s_open && !s_returnPending && s_fadeAct == PM_ACT_NONE && g_GameWork.gameState == GameState_InGame)
+    {
+        PauseMenu_Draw();
+    }
 }
 
 void Pc_PauseMenu_AwayUpdate(void)
@@ -233,14 +305,27 @@ static void PauseMenu_Leave(PmAction act)
 {
     if (act == PM_ACT_EXIT_YES)
     {
-        SD_Call(4);
+        extern int  g_PcCoopGame;
+        extern int  ShSession_Active(void);
+        extern void ShSession_RequestLeave(void);
+
+        if (!s_live)
+        {
+            SD_Call(4);
+        }
         Pc_PauseMenu_Reset();
         g_SysWork.sysFlags |= SysFlag_DoWarmReset;
+        /* Out of a co-op game is out of its room, as the multiplayer menu's
+         * Leave: staying in it, the host's game booted us straight back in. */
+        if (g_PcCoopGame && ShSession_Active())
+        {
+            ShSession_RequestLeave();
+        }
         SH_DBG("[PAUSE] exit to title");
         return;
     }
     s_returnPending        = 1;
-    g_PsxFreezeCaptureHold = 1;
+    g_PsxFreezeCaptureHold = !s_live; /* a live pause has no frozen frame to keep */
     s_open                 = 0;
     Nm_TextBucketMark2d(0);
     SH_DBG("[PAUSE] -> %s", s_RowLabels[s_menu.sel]);
@@ -374,6 +459,15 @@ void Pc_PauseMenu_Update(void)
         case PM_ACT_RESUME:
         case PM_ACT_QUICK_MENU:
             PauseMenu_Sfx((in.cancel || in.mouseRight) ? Sfx_MenuCancel : Sfx_MenuConfirm);
+            if (s_live)
+            {
+                /* Nothing was stopped or muted: only the menu goes. */
+                g_PcPauseSwallowInput = 1;
+                s_quickMenuPending    = (act == PM_ACT_QUICK_MENU);
+                PauseMenu_LiveClose();
+                SH_DBG("[PAUSE] resume%s", s_quickMenuPending ? " -> quick menu" : "");
+                return;
+            }
             SD_Call(4);
             /* Releasing on this tick showed one bare fog-colored frame: the world
              * draw is still gated off by the BgmStatusFlag_Pause that
@@ -400,6 +494,10 @@ void Pc_PauseMenu_Update(void)
              * black, which read as an alpha overlay. The opener loads again
              * after its VRAM clear, as item_screens_2.c's SAVE does. */
             PauseMenu_Sfx(Sfx_MenuConfirm);
+            if (s_live && act != PM_ACT_EXIT_YES)
+            {
+                SD_Call(3); /* the screen's own mute, which the pause had */
+            }
             if (act != PM_ACT_EXIT_YES)
             {
                 GameFs_SaveLoadBinLoad();
@@ -411,6 +509,10 @@ void Pc_PauseMenu_Update(void)
 
         case PM_ACT_OPTION:
             PauseMenu_Sfx(Sfx_MenuConfirm);
+            if (s_live)
+            {
+                SD_Call(3); /* the screen's own mute, which the pause had */
+            }
             PauseMenu_Leave(act);
             return;
 
@@ -418,6 +520,9 @@ void Pc_PauseMenu_Update(void)
             break;
     }
 
-    PauseMenu_Draw();
+    if (!s_liveNoDraw)
+    {
+        PauseMenu_Draw();
+    }
     Pc_MouseCursor_Show();
 }

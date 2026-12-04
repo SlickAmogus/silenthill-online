@@ -15,6 +15,13 @@ int  Pc_PauseMenu_ReturnPending(void);
 int  Pc_PauseMenu_TakeReturn(void);
 /* Clears the pending return and the freeze-frame capture hold. */
 void Pc_PauseMenu_Reset(void);
+/* A co-op guest's pause, over a world that goes on: open it; whether it is up
+ * (or away on a screen it opened); its input before the world's update; its
+ * drawing after. */
+void Pc_PauseMenu_OpenLive(void);
+int  Pc_PauseMenu_LiveOpen(void);
+void Pc_PauseMenu_LiveFrame(void);
+void Pc_PauseMenu_LiveDraw(void);
 /* Once per tick, after the game-state update: while away on a screen the pause
  * opened, arms its cues to sound over the held mute for the next tick, and
  * resets when the game has gone anywhere but that screen or back. */

@@ -115,6 +115,12 @@ static const CutGate s_gates[] = {
     { MapIdx_MAP0_S00, 17 }, /* the second gate: the dark, the lighter and the end of the alley */
     { MapIdx_MAP2_S00, 72 }, /* the Door of Eclipse in the town: the otherworld is behind it */
     { MapIdx_MAP1_S00, 30 }, /* the school's second clock tower door: out into the otherworld courtyard */
+    /* The antique shop: behind the cabinet (the shop's flags 302/303 are
+     * everyone's, the passage's own 315 each player's), then out of the hidden
+     * room into the otherworld town. A guest who went through alone left the
+     * host, arriving later, in the passage with both ways out already spent. */
+    { MapIdx_MAP4_S01, 10 },
+    { MapIdx_MAP4_S01, 18 },
 };
 
 /* A row the game runs by itself whose required flag is one each player sets on
@@ -613,10 +619,15 @@ static void Cut_GateTell(int map, int row, int state)
     }
 }
 
+static const s_EventData* Cut_RowAt(int row);
+static int                Cut_IsAutoMove(const s_EventData* r);
+
 /* A partner on this map who has not been through the door and is not beside
  * us (or is still loading the map). A guest waits on the host alone: beside
- * them for a level door, through it for a story door. The first such name,
- * for the log. */
+ * them for a level door, through it for a story door, and for a story door
+ * wherever the host is: one who went on alone while the host was on another
+ * map left the host to find the way already spent. The first such name, for
+ * the log. */
 static int Cut_GateWaitingOn(int map, int row, int kind, char* who, int cap)
 {
     const s_SubCharacter* me       = &g_SysWork.playerWork.player;
@@ -630,7 +641,12 @@ static int Cut_GateWaitingOn(int map, int row, int kind, char* who, int cap)
         if (!m || m->steamId == ShSession_SelfId() || !m->linked) continue;
         if (hostOnly && m->steamId != ShSession_HostId()) continue;
         if (Cut_Passed(m->steamId, map, row)) continue;
-        if (m->mapIdx >= 0 && m->mapIdx != map) continue; /* elsewhere: cannot come */
+        if (m->mapIdx >= 0 && m->mapIdx != map)
+        {
+            const s_EventData* r = Cut_RowAt(row);
+            if (!(hostOnly && kind == DOOR_STORY)) continue; /* elsewhere: cannot come */
+            if (r != NULL && r->sysState == SysState_LoadOverlay && m->mapIdx == (int)r->mapIdx) continue; /* already beyond it */
+        }
         if (m->healthPct1 == 1) continue;                  /* dead */
         far = (m->mapIdx < 0 || m->poseMs == 0 || (hostOnly && kind == DOOR_STORY) ||
                ABS(m->x - me->position.vx) > CUT_GATE_NEAR || ABS(m->z - me->position.vz) > CUT_GATE_NEAR);
@@ -880,7 +896,8 @@ static int Cut_GateHold(int map, int row, int kind, unsigned int now)
     }
     if (ShSession_IsHost() && kind == DOOR_STORY)
     {
-        if (s_warnMap == map && s_warnRow == row && now - s_warnMs >= CUT_PRESS_GRACE_MS && now - s_warnMs < CUT_WARN_MS)
+        if (Cut_IsAutoMove(g_MapEventData) ||
+            (s_warnMap == map && s_warnRow == row && now - s_warnMs >= CUT_PRESS_GRACE_MS && now - s_warnMs < CUT_WARN_MS))
         {
             s_warnMap = s_warnRow = -1;
             SH_DBG("[CUTSCENE] map %d row %d: used again; bringing everyone through", map, row);
@@ -955,6 +972,21 @@ void ShNetCut_GateIn(unsigned long long from, const unsigned char* p, int len)
         Cut_PassedAdd(from, map, row);
         return;
     }
+    if (state == 1)
+    {
+        /* From any map: the host may be elsewhere, and is who it waits for. */
+        if (from == s_gateToldBy && map == s_gateToldMap && row == s_gateToldRow && now - s_gateToldMs < 30000u)
+        {
+            return;
+        }
+        s_gateToldBy = from; s_gateToldMap = map; s_gateToldRow = row; s_gateToldMs = now;
+        {
+            char line[96];
+            snprintf(line, sizeof(line), "%s is waiting for you at a gate", Cut_NameOf(from));
+            ShNet_PostLocalEvent(line);
+        }
+        return;
+    }
     if (map != Cut_MyMap()) return;
     if (state == 4)
     {
@@ -1014,17 +1046,6 @@ void ShNetCut_GateIn(unsigned long long from, const unsigned char* p, int len)
         }
         SH_DBG("[CUTSCENE] %s brings everyone through map %d row %d", Cut_NameOf(from), map, row);
         return;
-    }
-    if (state != 1) return;
-    if (from == s_gateToldBy && map == s_gateToldMap && row == s_gateToldRow && now - s_gateToldMs < 30000u)
-    {
-        return;
-    }
-    s_gateToldBy = from; s_gateToldMap = map; s_gateToldRow = row; s_gateToldMs = now;
-    {
-        char line[96];
-        snprintf(line, sizeof(line), "%s is waiting for you at a gate", Cut_NameOf(from));
-        ShNet_PostLocalEvent(line);
     }
 }
 

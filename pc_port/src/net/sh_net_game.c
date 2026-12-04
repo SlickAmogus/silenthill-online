@@ -30,6 +30,7 @@
 #include "sh_net_steam.h"          /* ShSteam_LobbyOwner: identify the host member */
 
 #include "sh_net.h"
+#include "pc_cheats.h"
 #include "sh_net_memo.h"
 #include "sh_net_chat.h"
 #include "sh_net_session.h"
@@ -1711,6 +1712,10 @@ void ShNet_GameTick(void)
     {
         Pc_CoopScreen_Draw();
     }
+    {
+        extern void Pc_PauseMenu_LiveDraw(void);
+        Pc_PauseMenu_LiveDraw();
+    }
 
     /* Lobby chime: someone joined the room (member count went UP). Your own
      * arrival (0 -> 1) is silent. Before the enabled gate so co-op-only (no
@@ -1737,6 +1742,29 @@ void ShNet_GameTick(void)
             allow = ShNet_CoopGuestConsole() || (ShNet_CoopPermMine() & SHNET_PERM_CHEATS);
         }
         g_PcAllowDebugControls = allow;
+    }
+    /* Cheats belong to the game they were turned on in: leaving it for the
+     * title turns them off, and in a co-op game whoever may not use cheats has
+     * none, whatever was left on before joining (a noclip from single player
+     * came along into someone else's game). */
+    {
+        extern int g_PcCoopGame;
+        static int s_wasInGame;
+        const int  st = g_GameWork.gameState;
+        if (st >= GameState_MainLoadScreen)
+        {
+            s_wasInGame = 1;
+        }
+        else if (st == GameState_MainMenu && s_wasInGame)
+        {
+            s_wasInGame = 0;
+            Pc_Cheats_Reset(g_PcConfig.unlimitedEnemies, "left the game");
+        }
+        if (g_PcCoopGame && !ShNet_CoopCheatsAllowed() &&
+            Pc_Cheats_Reset(0, "not allowed in this co-op game"))
+        {
+            ShNet_PostLocalEvent("Cheats are off: the host has not allowed them");
+        }
     }
     ShNetG_CtrlTick();
 

@@ -11,6 +11,7 @@
 #include "bodyprog/sys/joy.h"
 #include "sh_log.h"
 #include "pc_config.h"
+#include "pc_pause_menu.h"
 #include "pc_bind_input.h"
 #include "control_style.h"
 #include <PsyX/PsyX_public.h> /* PsyX_LookupGameControllerMapping / RawControllerBindHeld */
@@ -235,7 +236,7 @@ void Pc_ControlStyleUpdate(void)
         extern int Pc_TextInputActive(void);
         inGameplay = (g_GameWork.gameState == GameState_InGame &&
                       g_SysWork.sysState   == SysState_Gameplay &&
-                      !Pc_ConsoleIsOpen() && !g_PcQuickOptionsActive && !Pc_CoopMenu_InGame() &&
+                      !Pc_ConsoleIsOpen() && !g_PcQuickOptionsActive && !Pc_CoopMenu_InGame() && !Pc_PauseMenu_LiveOpen() &&
                       !Pc_TextInputActive() && !ShNetMemo_ComposerActive());
     }
 

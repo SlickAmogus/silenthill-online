@@ -251,6 +251,31 @@ static void act_log_position(void)
                 (int)p->rotation.vy);
 }
 
+/* ---- turning them all off ------------------------------------------------ */
+
+int Pc_Cheats_Reset(int unlimitedEnemies, const char* why)
+{
+    const int any = g_PcGodMode || g_DebugNoWallCollision || g_DebugNoTarget || g_PcInfiniteAmmo || g_PcBigHead ||
+                    g_PcFastForward || g_DebugCamEnabled || g_PcUnlimitedEnemies != unlimitedEnemies;
+    if (!any)
+    {
+        return 0;
+    }
+    g_PcGodMode            = 0;
+    g_DebugNoWallCollision = 0;
+    g_DebugNoTarget        = 0;
+    g_PcInfiniteAmmo       = 0;
+    g_PcBigHead            = 0;
+    g_PcFastForward        = 0;
+    g_PcUnlimitedEnemies   = unlimitedEnemies;
+    if (g_DebugCamEnabled)
+    {
+        Pc_FreeCam_Set(0);
+    }
+    SH_DBG("[CHEAT] all cheats off: %s", why);
+    return 1;
+}
+
 /* ---- tables ----------------------------------------------------------- */
 
 static const CheatRow s_cheats[] = {
