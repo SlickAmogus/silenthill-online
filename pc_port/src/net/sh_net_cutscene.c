@@ -121,6 +121,24 @@ static const CutGate s_gates[] = {
      * host, arriving later, in the passage with both ways out already spent. */
     { MapIdx_MAP4_S01, 10 },
     { MapIdx_MAP4_S01, 18 },
+    /* Through any of these a guest alone spends flags the host's way needs:
+     * a door used once is gone for everyone (its disabledEventFlag is
+     * shared), and an automatic move pulls everyone on the map along. */
+    { MapIdx_MAP1_S02, 19 },  /* into Split Head's arena */
+    { MapIdx_MAP3_S00, 6 },   /* hospital reception: Kaufmann, and its only exit */
+    { MapIdx_MAP3_S01, 41 },  /* the elevator's hidden basement: the otherworld hospital */
+    { MapIdx_MAP3_S04, 10 },  /* the Examination Room: Lisa, then the fog hospital */
+    { MapIdx_MAP4_S03, 13 },  /* the fence falls into the Twinfeeler arena */
+    { MapIdx_MAP4_S04, 8 },   /* the door that closes behind you; after it, the way is MAP4_S05 */
+    { MapIdx_MAP4_S04, 11 },  /* the only way into the Floatstinger map */
+    { MapIdx_MAP6_S00, 17 },  /* the lake to the theme park */
+    { MapIdx_MAP6_S03, 9 },   /* the theme park to Cybil's map */
+    { MapIdx_MAP6_S04, 1 },   /* the merry-go-round: Cybil */
+    { MapIdx_MAP6_S04, 2 },
+    { MapIdx_MAP7_S00, 8 },   /* the hospital room into Nowhere */
+    { MapIdx_MAP7_S01, 148 }, /* the Amulet of Solomon door: Lisa */
+    { MapIdx_MAP7_S02, 70 },  /* the same door in the second Nowhere overlay */
+    { MapIdx_MAP7_S02, 111 }, /* into the final map */
 };
 
 /* A row the game runs by itself whose required flag is one each player sets on
@@ -780,7 +798,7 @@ static void Cut_PickupSettle(void)
         extern const char* Pc_ItemDisplayName(u8 id);
         const char* item = Pc_ItemDisplayName((u8)s_pickItem);
         char        line[128];
-        if (item == NULL || item[0] == ' ') item = "an item";
+        if (item == NULL || item[0] == '\0') item = "an item";
         snprintf(line, sizeof(line), b[2] ? "%s picked up %s" : "%s left %s", Cut_NameOf(ShSession_SelfId()), item);
         ShNet_PostLocalEvent(line);
     }
@@ -1027,14 +1045,14 @@ void ShNetCut_GateIn(unsigned long long from, const unsigned char* p, int len)
     {
         /* The host takes everyone through with them. Only the host may, only
          * a door row, and not twice. */
-        if (from != ShSession_HostId() || row >= Cut_RowCount() || Cut_Passed(ShSession_SelfId(), map, row)) return;
-        if (g_MapOverlayHdr.mapEvents[row].sysState != SysState_LoadRoom &&
-            g_MapOverlayHdr.mapEvents[row].sysState != SysState_LoadOverlay)
+        const s_EventData* gr = Cut_RowAt(row); /* rows past 127 too (map7_s01 row 148) */
+        if (from != ShSession_HostId() || gr == NULL || Cut_Passed(ShSession_SelfId(), map, row)) return;
+        if (gr->sysState != SysState_LoadRoom && gr->sysState != SysState_LoadOverlay)
         {
             return;
         }
         Cut_GateEnd();
-        s_gateRow    = &g_MapOverlayHdr.mapEvents[row];
+        s_gateRow    = gr;
         s_gateMap    = map;
         s_gateIdx    = row;
         s_gateFollow = 1;
@@ -1791,7 +1809,7 @@ int ShNetCut_StatusText(char* out, int cap, char* hint, int hintCap)
         }
         {
             char who[SHSESSION_NAME_MAX];
-            who[0] = ' ';
+            who[0] = '\0';
             if (Cut_GateWaitingOn(s_gateMap, s_gateIdx, s_gateKind, who, (int)sizeof(who)) && who[0])
             {
                 snprintf(out, (size_t)cap, "Waiting for %s at the door...", who);
