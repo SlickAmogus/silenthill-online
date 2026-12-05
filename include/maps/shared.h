@@ -116,7 +116,13 @@ typedef struct
     SVECTOR*    ptr_D48[5];
     s16         field_D5C[4][2]; // Related to animations. Move offset distances?
     s8          unk_D6C[4];
+#ifdef SH_PC_PORT
+    /* Indexed by sharedFunc_800D4A80_0_s01, which returns 0..4: the data runs
+     * on past [1] (retail reads [2]..[4] from the bytes that follow). */
+    s16         field_D70[5][2];
+#else
     s16         field_D70[2][2];
+#endif
 } s_func_800D2E04;
 
 typedef struct

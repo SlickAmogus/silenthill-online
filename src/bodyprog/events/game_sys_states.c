@@ -238,10 +238,19 @@ void GameState_InGame_Update(void) // 0x80038BD4
         {
             g_DeltaTime = Q12(0.0f);
 
-            if (g_MapEventData != NULL && g_MapEventData->activationType == TriggerActivationType_Button)
+            /* Not in attract demos: they were recorded against retail, which
+             * does restore the clock for some examines (demo 3's locked school
+             * door lets Harry settle into his idle pose behind the message). */
+            if (g_MapEventData != NULL && g_MapEventData->activationType == TriggerActivationType_Button &&
+                !(g_SysWork.sysFlags & SysFlag_DemoActive))
             {
                 g_DeltaTimeCpy = Q12(0.0f);
             }
+        }
+        else if (g_SysWork.sysFlags & SysFlag_DemoActive)
+        {
+            /* Attract demos replay retail: 0 here, the state handler decides. */
+            g_DeltaTime = Q12(0.0f);
         }
         else
         {

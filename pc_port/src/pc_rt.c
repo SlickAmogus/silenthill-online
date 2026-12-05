@@ -19,6 +19,7 @@
 #include "bodyprog/view/vw_system.h"
 
 #include <PsyX/PsyX_public.h>
+#include <PsyX/PsyX_backend.h>
 #include <PsyX/PsyX_rt.h>
 
 #include "hires_override.h"
@@ -1225,20 +1226,25 @@ static void Rt_WorldUpdate(void)
  * start-up, and whenever a preset or a console command changes them. */
 void Pc_Rt_ApplyConfig(void)
 {
+    int on;
+
     /* A config.cfg carried over from a Windows install can have these on. */
     if (!PC_RT_BUILT)
     {
+        g_PcConfig.rayTracing    = 0;
         g_PcConfig.rtShadows     = 0;
         g_PcConfig.rtReflections = 0;
         g_PcConfig.rtAo          = 0;
         g_PcConfig.rtGi          = 0;
     }
-    g_PsyX_UseRtShadows     = g_PcConfig.rtShadows;
-    g_PsyX_UseRtReflections = g_PcConfig.rtReflections;
-    g_PsyX_UseRtAo          = g_PcConfig.rtAo;
+    on = g_PcConfig.rayTracing != 0;
+
+    g_PsyX_UseRtShadows     = on && g_PcConfig.rtShadows;
+    g_PsyX_UseRtReflections = on && g_PcConfig.rtReflections;
+    g_PsyX_UseRtAo          = on && g_PcConfig.rtAo;
     g_PsyX_RtAoSamples      = g_PcConfig.rtAoSamples;
     g_PsyX_RtDenoise        = g_PcConfig.rtDenoise;
-    g_PsyX_UseRtGi          = g_PcConfig.rtGi;
+    g_PsyX_UseRtGi          = on && g_PcConfig.rtGi;
     g_PsyX_RtGiSamples      = g_PcConfig.rtGiSamples;
     g_PsyX_RtGiStrength     = g_PcConfig.rtGiStrength;
     g_PsyX_RtAoStrength     = g_PcConfig.rtAoStrength;
@@ -1246,6 +1252,123 @@ void Pc_Rt_ApplyConfig(void)
     g_PsyX_RtScaleDiv       = g_PcConfig.rtHalfRes ? 2 : 1;
     g_PsyX_RtShadowSamples  = g_PcConfig.rtShadowSamples;
     g_PsyX_RtShadowSoftness = g_PcConfig.rtShadowSoftness;
+}
+
+int Pc_Rt_AnyOn(void)
+{
+    return g_PcConfig.rayTracing &&
+           (g_PcConfig.rtShadows || g_PcConfig.rtReflections || g_PcConfig.rtAo || g_PcConfig.rtGi);
+}
+
+/* The menus offer ray tracing only where it can run: the Windows desktop
+ * build, on a GPU with Vulkan ray queries. The GPU is asked the first time a
+ * menu wants to know, never at start-up. */
+int Pc_Rt_Available(void)
+{
+#if defined(_WIN32) && !defined(SH_UWP)
+    extern int GR_RtAvailable(void);
+    return GR_RtAvailable();
+#else
+    return 0;
+#endif
+}
+
+static void Pc_Rt_SaveInt(const char* key, int v)
+{
+    char b[16];
+
+    snprintf(b, sizeof(b), "%d", v);
+    PcConfig_SaveKeyValue(key, b);
+}
+
+void Pc_Rt_SetMaster(int on)
+{
+    extern int g_PsxUsePgxp;
+
+    g_PcConfig.rayTracing = on ? 1 : 0;
+    PcConfig_SaveKeyValue("ray_tracing", on ? "1" : "0");
+    if (on)
+    {
+        /* On with nothing chosen yet would trace nothing: start from the RT
+         * presets' three effects. */
+        if (!g_PcConfig.rtShadows && !g_PcConfig.rtReflections && !g_PcConfig.rtAo && !g_PcConfig.rtGi)
+        {
+            g_PcConfig.rtShadows = g_PcConfig.rtReflections = g_PcConfig.rtAo = 1;
+            Pc_Rt_SaveInt("rt_shadows", 1);
+            Pc_Rt_SaveInt("rt_reflections", 1);
+            Pc_Rt_SaveInt("rt_ao", 1);
+        }
+        /* The tracer places every pixel from PGXP's positions; without them
+         * it does not start. */
+        if (!g_PcConfig.usePgxp)
+        {
+            g_PcConfig.usePgxp = 1;
+            g_PsxUsePgxp       = 1;
+            Pc_Rt_SaveInt("use_pgxp", 1);
+            SH_DBG_ECHO("PGXP turned on: ray tracing needs it.");
+        }
+        if (g_grActiveBackend != PSYX_BACKEND_GL)
+        {
+            strncpy(g_PcConfig.renderer, "gl", sizeof(g_PcConfig.renderer) - 1);
+            PcConfig_SaveKeyValue("renderer", "gl");
+            SH_DBG_ECHO("Ray tracing needs the OpenGL renderer: it starts the next time the game is started.");
+        }
+    }
+    Pc_Rt_ApplyConfig();
+}
+
+/* A console command turning one effect on means ray tracing on. */
+void Pc_Rt_ConsoleEffectSet(int on)
+{
+    if (on && !g_PcConfig.rayTracing)
+    {
+        g_PcConfig.rayTracing = 1;
+        PcConfig_SaveKeyValue("ray_tracing", "1");
+    }
+    Pc_Rt_ApplyConfig();
+}
+
+/* The RT presets' ray counts: Low is below RT Normal, the rest are RT Normal,
+ * RT High and RT Ultra (pc_config.c PcConfig_SimplePresetValues). */
+static const struct { int half, shadowRays, aoRays, giRays; } s_rtQuality[PC_RT_QUALITY_COUNT] = {
+    { 1, 1, 2, 1 }, { 1, 2, 3, 1 }, { 0, 4, 4, 2 }, { 0, 8, 8, 4 },
+};
+
+int Pc_Rt_Quality(void)
+{
+    int q;
+
+    for (q = 0; q < PC_RT_QUALITY_COUNT; q++)
+        if ((g_PcConfig.rtHalfRes != 0) == s_rtQuality[q].half && g_PcConfig.rtShadowSamples == s_rtQuality[q].shadowRays &&
+            g_PcConfig.rtAoSamples == s_rtQuality[q].aoRays && g_PcConfig.rtGiSamples == s_rtQuality[q].giRays)
+            return q;
+    return -1;
+}
+
+void Pc_Rt_QualityStep(int dir)
+{
+    int q = Pc_Rt_Quality();
+
+    if (q < 0)
+        q = (dir > 0) ? 0 : PC_RT_QUALITY_COUNT - 1;
+    else
+        q = (q + dir + PC_RT_QUALITY_COUNT) % PC_RT_QUALITY_COUNT;
+    g_PcConfig.rtHalfRes       = s_rtQuality[q].half;
+    g_PcConfig.rtShadowSamples = s_rtQuality[q].shadowRays;
+    g_PcConfig.rtAoSamples     = s_rtQuality[q].aoRays;
+    g_PcConfig.rtGiSamples     = s_rtQuality[q].giRays;
+    Pc_Rt_SaveInt("rt_half_resolution", g_PcConfig.rtHalfRes);
+    Pc_Rt_SaveInt("rt_shadow_samples", g_PcConfig.rtShadowSamples);
+    Pc_Rt_SaveInt("rt_ao_samples", g_PcConfig.rtAoSamples);
+    Pc_Rt_SaveInt("rt_gi_samples", g_PcConfig.rtGiSamples);
+    Pc_Rt_ApplyConfig();
+}
+
+const char* Pc_Rt_QualityName(int q)
+{
+    static const char* const names[PC_RT_QUALITY_COUNT] = { "Low", "Normal", "High", "Ultra" };
+
+    return (q >= 0 && q < PC_RT_QUALITY_COUNT) ? names[q] : "Custom";
 }
 
 extern int GR_RtWarmUp(void);
@@ -1261,8 +1384,7 @@ void Pc_Rt_FrameUpdate(void)
     /* A mirror shows what is off screen, and so do a shadow and bounced
      * light: with the game's view culling on, the world ended at the edge
      * of the screen in a reflection. Only with a ray-traced effect running. */
-    g_PcRtCullOff = (g_PcConfig.rtShadows || g_PcConfig.rtReflections || g_PcConfig.rtAo || g_PcConfig.rtGi) &&
-                    GR_RtWarmUp();
+    g_PcRtCullOff = Pc_Rt_AnyOn() && GR_RtWarmUp();
 
     /* Asked only by a ray-traced frame. */
     g_PsyX_RtPoolTexture = HiresOverride_PoolSlotPeek;

@@ -140,8 +140,17 @@ void AsRodata_Reformat(void)
     /* unk_D6C[4] — 4 B s8 array. */
     memcpy(dst->unk_D6C, &src[0xD6C], 4);
 
-    /* field_D70[2][2] — 8 B s16 array. */
+    /* field_D70 — 8 B in the raw extract, but the game indexes it 0..4 (the
+     * airborne box bottom / cylinder radius per flight mode). Rows 2..4 are
+     * the 12 bytes that follow on the disc (MAP0_S01.BIN, 0x800CB810). Left
+     * at zero, a flying Air Screamer had no cylinder, so Harry passed through
+     * it instead of being pushed off. */
     memcpy(dst->field_D70, &src[0xD70], 2 * 2 * sizeof(s16));
+    {
+        static const s16 rows2to4[3][2] = { { -327, 2662 }, { -1228, 2867 }, { 0, 1433 } };
+
+        memcpy(dst->field_D70[2], rows2to4, sizeof(rows2to4));
+    }
 
     SH_LOG("AsRodata_Reformat: populated sharedData_800CAA98_0_s01 from %d-byte raw extract",
            0xD78);

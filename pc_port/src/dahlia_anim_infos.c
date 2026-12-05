@@ -8,6 +8,8 @@
 
 #include "bodyprog/bodyprog.h"
 
+#include <string.h>
+
 s_AnimInfo DAHLIA_ANIM_INFOS[52];
 
 typedef struct {
@@ -88,5 +90,37 @@ void DahliaAnimInfos_Init(void)
         DAHLIA_ANIM_INFOS[i].duration.constant   = s->durationConstantQ12;
         DAHLIA_ANIM_INFOS[i].startKeyframeIdx    = s->startKeyframeIdx;
         DAHLIA_ANIM_INFOS[i].endKeyframeIdx      = s->endKeyframeIdx;
+    }
+}
+
+/* Dahlia's later appearances (map3_s06, map6_s01, map6_s04, map7_s02,
+ * map7_s03) carry their own copy of this table with other durations and
+ * keyframe ranges for anims 8-15; the seeds are map2_s01's. Re-applied on
+ * every map load so each scene plays Dahlia at its own speed. */
+void DahliaAnimInfos_MapApply(const char* mapName)
+{
+    static const char* const LATER[] = { "map3_s06", "map6_s01", "map6_s04", "map7_s02", "map7_s03" };
+    static const struct { u8 idx; s32 dur; s16 startKf, endKf; } LATER_ROWS[] = {
+        {  8, 12288,  -1,  86 }, {  9,  8192,  86, 109 }, { 10,  8192,  -1, 110 }, { 11, 14336, 110, 166 },
+        { 12, 20480,  -1, 176 }, { 13, 20480, 176, 226 }, { 15, 32768, 236, 247 },
+    };
+    int i;
+    int later = 0;
+
+    for (i = 0; i < (int)(sizeof(LATER) / sizeof(LATER[0])); i++)
+    {
+        if (mapName != NULL && strcmp(mapName, LATER[i]) == 0)
+        {
+            later = 1;
+        }
+    }
+    for (i = 0; i < (int)(sizeof(LATER_ROWS) / sizeof(LATER_ROWS[0])); i++)
+    {
+        int                           k = LATER_ROWS[i].idx;
+        const DAHLIA_ANIM_INFOS_Seed* s = &s_seeds[k];
+
+        DAHLIA_ANIM_INFOS[k].duration.constant = later ? LATER_ROWS[i].dur : s->durationConstantQ12;
+        DAHLIA_ANIM_INFOS[k].startKeyframeIdx  = later ? LATER_ROWS[i].startKf : s->startKeyframeIdx;
+        DAHLIA_ANIM_INFOS[k].endKeyframeIdx    = later ? LATER_ROWS[i].endKf : s->endKeyframeIdx;
     }
 }

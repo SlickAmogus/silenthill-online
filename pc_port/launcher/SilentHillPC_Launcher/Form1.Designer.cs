@@ -1080,7 +1080,7 @@ partial class Form1
             this.lblFogValue.Name = "lblFogValue";
             this.lblFogValue.Size = new System.Drawing.Size(32, 13);
             this.lblFogValue.TabIndex = 102;
-            this.lblFogValue.Text = "1.10";
+            this.lblFogValue.Text = "1.00";
             this.lblFogValue.TextAlign = System.Drawing.ContentAlignment.MiddleRight;
             // 
             // lblLineGap
