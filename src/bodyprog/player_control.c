@@ -300,6 +300,17 @@ s32 g_Player_WallRayHitDist, g_Player_WallRayAngleDelta, g_Player_WallRayGroundH
  * normal walk is unreachable (light push = slow walk, more = sprint). */
 static int s_pcShimMoving;
 
+/* Harry's facing on the previous frame, for the PC turn-speed estimate at the
+ * end of Player_LogicUpdate. Forgotten on every map entry: the first frame in
+ * a new place must not read the last place's facing as a turn. */
+static s16 s_pcPlayerPrevRotY;
+static int s_pcPlayerPrevValid;
+
+void Pc_PlayerTurnTrackReset(void)
+{
+    s_pcPlayerPrevValid = 0;
+}
+
 #define PC_STICK_SHIM_DEADZONE 24
 /* Many pads stop short of the rim (worn Xbox sticks read ~85% straight
  * ahead), so a sprint radius near 127 left a full push walking. */
@@ -311,6 +322,14 @@ static s32 Pc_StickMoveDeflection(void)
     s32 sx  = g_Controller0->sticks_20.sticks_0.leftX;
     s32 sy  = g_Controller0->sticks_20.sticks_0.leftY;
     s32 mag = SquareRoot0((sx * sx) + (sy * sy));
+
+    /* A demo's recorded stick is never quite centred sideways, and PSX reads
+     * the forward axis alone: the full magnitude latched another run speed and
+     * Harry drifted off the recorded path a few units a step. */
+    if (g_SysWork.sysFlags & SysFlag_DemoActive)
+    {
+        return ABS(sy);
+    }
 
     if (s_pcShimMoving)
     {
@@ -941,6 +960,7 @@ void Player_Update(s_SubCharacter* player, s_AnmHeader* anmHdr, GsCOORDINATE2* c
     s_PlayerExtra* extra;
 
     extra = &g_SysWork.playerWork.extra;
+
 
     if (g_DeltaTime != Q12(0.0f))
     {
@@ -4083,7 +4103,8 @@ void Player_LogicUpdate(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINA
                  * that, so each mash barely advances the meter and the player
                  * dies before breaking free. Add the nominal 30 FPS step so one
                  * mash counts the same regardless of framerate. */
-                g_Player_GrabReleaseInputTimer += TIMESTEP_30_FPS;
+                /* Attract demos step at the recorded PSX frame times. */
+                g_Player_GrabReleaseInputTimer += (g_SysWork.sysFlags & SysFlag_DemoActive) ? g_DeltaTime : TIMESTEP_30_FPS;
 #else
                 g_Player_GrabReleaseInputTimer += g_DeltaTime;
 #endif
@@ -4859,9 +4880,16 @@ void Player_LogicUpdate(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINA
      * +12°/-12° flips ("very high sensitivity, overshoots out of bounds"
      * complaint). Track previous-frame rotation per-player and recompute
      * rotationSpeed.vy from the actual frame-to-frame delta. */
-    {
-        static s16 s_pcPlayerPrevRotY = 0;
-        static int s_pcPlayerPrevValid = 0;
+    /* A demo runs the native lower-body machine, which turns Harry only
+     * through D_800C454C, so it takes the PSX formula. The frame delta would
+     * instead compare against wherever the previous demo left him: a turn
+     * that never happened on the first frame, which the Air Screamer reads,
+     * so the same demo played out differently after another one. */
+    if (g_SysWork.sysFlags & SysFlag_DemoActive) {
+        player->rotationSpeed.vy = (g_DeltaTime != 0) ? (D_800C454C << 8) / g_DeltaTime : 0;
+        s_pcPlayerPrevRotY       = player->rotation.vy;
+        s_pcPlayerPrevValid      = 1;
+    } else {
         if (s_pcPlayerPrevValid && g_DeltaTime != 0) {
             s32 dRot = (s32)(s16)(player->rotation.vy - s_pcPlayerPrevRotY);
             player->rotationSpeed.vy = (s16)((dRot << 8) / g_DeltaTime);
@@ -5437,8 +5465,13 @@ void Player_UpperBodyUpdate(s_SubCharacter* player, s_PlayerExtra* extra) // 0x8
  * field_6, and at uncapped framerate the anim steps over that single frame, so
  * the transition never fires — Harry gets stuck (notably in AimTargetLockSwitch
  * after an auto-aim target change, unable to fire until an inventory reset).
- * Treat "reached or passed field_6" as the trigger so framerate drops out. */
-#define SH_AIM_KF_REACHED(kf) (extra->model.anim.keyframeIdx >= (kf))
+ * Treat "reached or passed field_6" as the trigger so framerate drops out.
+ * An attract demo steps at the recorded PSX frame times, where the exact test
+ * is safe, and needs it: "passed" ended the raise a frame early, before the
+ * recorded fire press was in, and the shot the recording makes never came. */
+#define SH_AIM_KF_REACHED(kf)                                                \
+    ((g_SysWork.sysFlags & SysFlag_DemoActive) ? (extra->model.anim.keyframeIdx == (kf)) \
+                                               : (extra->model.anim.keyframeIdx >= (kf)))
 #else
 #define SH_AIM_KF_REACHED(kf) (extra->model.anim.keyframeIdx == (kf))
 #endif
@@ -5450,7 +5483,9 @@ void Player_UpperBodyUpdate(s_SubCharacter* player, s_PlayerExtra* extra) // 0x8
  * because it entered AimWalk from the move state). The "only one facing"
  * symptom was the combat branch having a second keyframe to match. */
 #ifdef SH_PC_PORT
-#define SH_AIM_KF_REACHED_P(kf) (player->model.anim.keyframeIdx >= (kf))
+#define SH_AIM_KF_REACHED_P(kf)                                              \
+    ((g_SysWork.sysFlags & SysFlag_DemoActive) ? (player->model.anim.keyframeIdx == (kf)) \
+                                               : (player->model.anim.keyframeIdx >= (kf)))
 #else
 #define SH_AIM_KF_REACHED_P(kf) (player->model.anim.keyframeIdx == (kf))
 #endif
@@ -6118,7 +6153,8 @@ static bool Player_CombatAnimUpdate(s_SubCharacter* player, s_PlayerExtra* extra
                  * not this one, so this clear doesn't affect handgun. */
                 {
                     u8 wid = (u8)WEAPON_ATTACK_ID_GET(g_SysWork.playerCombat.weaponAttack);
-                    if (wid < EquippedWeaponId_Handgun) {
+                    /* Not in attract demos: retail never drains it. */
+                    if (wid < EquippedWeaponId_Handgun && !(g_SysWork.sysFlags & SysFlag_DemoActive)) {
                         g_Player_IsShooting    = 0;
                         g_Player_IsAttacking   = 0;
                         s_pcMtClickQueue       = 0;
@@ -6218,7 +6254,11 @@ static bool Player_CombatAnimUpdate(s_SubCharacter* player, s_PlayerExtra* extra
                 extra->model.anim.keyframeIdx < keyframeIdx0 &&
                 extra->model.anim.status == ANIM_STATUS(HarryAnim_HandgunRecoil, true) &&
 #ifdef SH_PC_PORT
-                s_pcMtClickQueue > 0 && !g_Player_IsMultiTapAttack)
+                /* Attract demos replay retail's input reading: the live
+                 * attack bits, not the port's click queue. */
+                ((g_SysWork.sysFlags & SysFlag_DemoActive)
+                     ? (g_Player_IsAttacking || g_Player_IsShooting)
+                     : (s_pcMtClickQueue > 0 && !g_Player_IsMultiTapAttack)))
 #else
                 (g_Player_IsAttacking || g_Player_IsShooting))
 #endif
@@ -6226,7 +6266,10 @@ static bool Player_CombatAnimUpdate(s_SubCharacter* player, s_PlayerExtra* extra
                 g_Player_IsMultiTapAttack = true;
 #ifdef SH_PC_PORT
                 /* Consume the click that triggered this multi-tap. */
-                s_pcMtClickQueue--;
+                if (!(g_SysWork.sysFlags & SysFlag_DemoActive))
+                {
+                    s_pcMtClickQueue--;
+                }
 #endif
             }
         }
@@ -7019,7 +7062,10 @@ bool Player_UpperBodyMainUpdate(s_SubCharacter* player, s_PlayerExtra* extra) //
                  * reached, so they never fired. Detect "reached or passed" the active
                  * anim's end keyframe. func_8004C564(,1) only on the HandgunAim
                  * (fuelling) completion, matching the == D_800C44F0[0] case above. */
-                else if (extra->model.anim.status < 76)
+                /* Not in demos: they step at PSX frame times, where retail's
+                 * == lands, and the fallback fired on the keyframe the last
+                 * animation left behind, skipping the raise. */
+                else if (extra->model.anim.status < 76 && !(g_SysWork.sysFlags & SysFlag_DemoActive))
                 {
                     const s_AnimInfo* info = &HARRY_BASE_ANIM_INFOS[extra->model.anim.status];
                     bool isBackward = !info->hasVariableDuration && info->duration.constant < 0;
@@ -7054,7 +7100,10 @@ bool Player_UpperBodyMainUpdate(s_SubCharacter* player, s_PlayerExtra* extra) //
                 }
 #ifdef SH_PC_PORT
                 // Detect anim-finished. Forward playback (duration > 0) ends at endKeyframeIdx; backward playback (negative duration, e.g. Q12(-35)) ends at startKeyframeIdx. Match only the correct bound for the playback direction.
-                else if (extra->model.anim.status < 76)
+                /* Not in demos: they step at PSX frame times, where retail's
+                 * == lands, and the fallback fired on the keyframe the last
+                 * animation left behind, skipping the raise. */
+                else if (extra->model.anim.status < 76 && !(g_SysWork.sysFlags & SysFlag_DemoActive))
                 {
                     const s_AnimInfo* info = &HARRY_BASE_ANIM_INFOS[extra->model.anim.status];
                     bool isBackward = !info->hasVariableDuration && info->duration.constant < 0;
@@ -7311,7 +7360,8 @@ bool Player_UpperBodyMainUpdate(s_SubCharacter* player, s_PlayerExtra* extra) //
                  (extra->model.anim.keyframeIdx <= D_800C44F0[D_800AF220].field_6)));
 #ifdef SH_PC_PORT
             // Direction-aware end-of-anim check (see AimStart fallback).
-            if (!aimStopReady && extra->model.anim.status < 76)
+            // Not in demos, for the same reason as there.
+            if (!aimStopReady && extra->model.anim.status < 76 && !(g_SysWork.sysFlags & SysFlag_DemoActive))
             {
                 const s_AnimInfo* info = &HARRY_BASE_ANIM_INFOS[extra->model.anim.status];
                 bool isBackward = !info->hasVariableDuration && info->duration.constant < 0;
@@ -7624,8 +7674,11 @@ void Player_CombatStateUpdate(s_SubCharacter* player, s_PlayerExtra* extra) // 0
                     /* Retail fills the clip from the reserve the moment the gun is
                      * raised, with no animation: every aim is a free, silent
                      * reload, which makes the reload button and the dry-fire
-                     * reload meaningless. Kept only under auto_reload = 2. */
-                    if (g_SysWork.playerCombat.totalWeaponAmmo != 0 && g_PcConfig.autoReload == 2)
+                     * reload meaningless. Kept only under auto_reload = 2, and in
+                     * an attract demo, which was recorded against retail: the
+                     * gun it fires was loaded this way. */
+                    if (g_SysWork.playerCombat.totalWeaponAmmo != 0 &&
+                        (g_PcConfig.autoReload == 2 || (g_SysWork.sysFlags & SysFlag_DemoActive)))
 #else
                     if (g_SysWork.playerCombat.totalWeaponAmmo != 0)
 #endif
@@ -7771,7 +7824,7 @@ void Player_CombatStateUpdate(s_SubCharacter* player, s_PlayerExtra* extra) // 0
 #ifdef SH_PC_PORT
                 /* Block phantom lingering-bit dispatch on melee only.
                  * Cleared by a fresh rising edge (see top of UpperBodyMain). */
-                && !(s_pcMeleeNeedsRelease &&
+                && !(s_pcMeleeNeedsRelease && !(g_SysWork.sysFlags & SysFlag_DemoActive) &&
                      g_SysWork.playerCombat.weaponAttack < WEAPON_ATTACK(EquippedWeaponId_Handgun, AttackInputType_Tap))
 #endif
                 )
@@ -11482,23 +11535,8 @@ void func_8007D090(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINATE2* 
 
                 // Apply flex rotation to torso and arms.
                 func_80044F14(&coords[HarryBone_Torso], Q12_ANGLE(0.0f), g_Player_FlexRotationX >> 1, g_Player_FlexRotationY);
-#ifdef SH_PC_PORT
-                /* COMPOSE the upper-arm elevation onto the animated arm pose rather
-                 * than OVERWRITING it. Math_RotMatrixZ replaces the bone's whole
-                 * local rotation with a pure Z-rotation; on PSX the upper-arm's
-                 * animated local rotation is ~identity (the arm pose lives on the
-                 * shoulder/forearm) so overwrite == compose, but on our reformatted
-                 * anim data the upper arm CARRIES the pose, so overwriting reverts
-                 * it toward bind -> the arms snap out into a T-pose. func_80044F14
-                 * with rotZ builds the identical Z matrix (Math_RotMatrixZxyNeg
-                 * reduces to it when rotX=rotY=0) but MulMatrix-composes it,
-                 * preserving the anim's gun-forward pose and adding the elevation. */
-                func_80044F14(&coords[HarryBone_LeftUpperArm],  g_Player_FlexRotationX >> 1, Q12_ANGLE(0.0f), Q12_ANGLE(0.0f));
-                func_80044F14(&coords[HarryBone_RightUpperArm], g_Player_FlexRotationX >> 1, Q12_ANGLE(0.0f), Q12_ANGLE(0.0f));
-#else
                 Math_RotMatrixZ(g_Player_FlexRotationX >> 1, &coords[HarryBone_LeftUpperArm].coord);
                 Math_RotMatrixZ(g_Player_FlexRotationX >> 1, &coords[HarryBone_RightUpperArm].coord);
-#endif
             }
             break;
 
@@ -11553,16 +11591,8 @@ void func_8007D090(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINATE2* 
 
             // Apply flex rotation to torso and arms.
             func_80044F14(&coords[HarryBone_Torso], Q12_ANGLE(0.0f), g_Player_FlexRotationX >> 1, g_Player_FlexRotationY);
-#ifdef SH_PC_PORT
-            /* Compose (not overwrite) the upper-arm rotation -- see the Combat case
-             * above. Here flex decays to 0 in the None state, so this is a no-op on
-             * the arms while walking; overwriting would T-pose them every frame. */
-            func_80044F14(&coords[HarryBone_LeftUpperArm],  g_Player_FlexRotationX >> 1, Q12_ANGLE(0.0f), Q12_ANGLE(0.0f));
-            func_80044F14(&coords[HarryBone_RightUpperArm], g_Player_FlexRotationX >> 1, Q12_ANGLE(0.0f), Q12_ANGLE(0.0f));
-#else
             Math_RotMatrixZ(g_Player_FlexRotationX >> 1, &coords[HarryBone_LeftUpperArm].coord);
             Math_RotMatrixZ(g_Player_FlexRotationX >> 1, &coords[HarryBone_RightUpperArm].coord);
-#endif
             break;
 
         case PlayerState_Unk180:
@@ -12917,9 +12947,12 @@ void Player_Controller(void) // 0x8007F32C
          * of combat". Negative-list approach: allow fire in every
          * upper-body state >= Aim EXCEPT the two raising states
          * (AimStart=21, AimStartTargetLock=22) which are gun-raising
-         * animations where the firing pose isn't visually ready. */
-        && g_SysWork.playerWork.extra.upperBodyState != PlayerUpperBodyState_AimStart
-        && g_SysWork.playerWork.extra.upperBodyState != PlayerUpperBodyState_AimStartTargetLock
+         * animations where the firing pose isn't visually ready.
+         * Attract demos were recorded against the retail gate, which reads
+         * fire during the raise; demo 0's first shot is pressed there. */
+        && ((g_SysWork.sysFlags & SysFlag_DemoActive) ||
+            (g_SysWork.playerWork.extra.upperBodyState != PlayerUpperBodyState_AimStart
+          && g_SysWork.playerWork.extra.upperBodyState != PlayerUpperBodyState_AimStartTargetLock))
 #endif
         )
     {

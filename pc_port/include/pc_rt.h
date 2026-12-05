@@ -27,6 +27,19 @@ void Pc_Rt_LogTextures(void);
 /* Once per frame, after the game update. */
 void Pc_Rt_FrameUpdate(void);
 
+/* The ray tracing settings, as the menus change them. ray_tracing is the
+ * switch over the effects: off keeps their own settings for the next time. */
+void Pc_Rt_ApplyConfig(void);
+int  Pc_Rt_AnyOn(void);
+int  Pc_Rt_Available(void);
+void Pc_Rt_SetMaster(int on);
+void Pc_Rt_ConsoleEffectSet(int on);
+/* Ray counts and size as one step: Low, Normal, High, Ultra; -1 = Custom. */
+#define PC_RT_QUALITY_COUNT 4
+int         Pc_Rt_Quality(void);
+void        Pc_Rt_QualityStep(int dir);
+const char* Pc_Rt_QualityName(int q);
+
 /* The name a world prim's texture goes by in rt_materials.txt, from its page
  * and clut words (as GrVertex carries them) and one of its texels. Returns 0
  * when it is not one of the map's textures (a character, an item, a world

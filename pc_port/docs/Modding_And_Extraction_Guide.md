@@ -692,18 +692,18 @@ one file:
 
     gamedata/hires.dat
 
-- **The setting**: **Load included HiRes textures** on the quick menu's second
-  Graphics page, and **HiRes Textures** on page 2 of the Options screen's PC
+- **The setting**: **Load Built-in Materials** on the quick menu's second
+  Graphics page, and **Builtin Materials** on page 2 of the Options screen's PC
   pages in advanced mode (`builtin_hires` in `config.cfg`). It takes effect at
   once.
-  - **Off** (`0`): the file is not used.
-  - **Before Tex. Pack** (`1`, the default): an included texture is used unless
-    an installed texture pack replaces the same picture. The pack wins.
-  - **After Tex. Pack** (`2`): an included texture is used over whatever a
-    texture pack put there.
+  - **On** (`1`, the default): an included texture is used, also over a texture
+    pack's version of the same picture. The included textures are made to match
+    the port's material maps (reflections, relief), which a pack's plain upscale
+    does not have.
+  - **Off** (`0`): the file is not used, and a texture pack shows everywhere it
+    replaces something.
 - **Presets**: with the launcher's presets the setting is off on Original and
-  on (Before Tex. Pack) on every other preset. After Tex. Pack is only ever set
-  by hand, and stays set under any preset but Original.
+  on on every other preset.
 - **Your own files come first**: a loose file in `gamedata/load` over the same
   picture is used instead of the included one, with either setting.
 - **What is inside**: files named exactly as they would be under

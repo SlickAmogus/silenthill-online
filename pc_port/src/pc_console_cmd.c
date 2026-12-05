@@ -63,6 +63,7 @@
 #include "sh_net_session.h"
 #include "sh_net_chat.h"
 #include "sh_net_coop.h"
+#include "pc_rt.h"
 #include "pc_title_style.h"
 #include "pc_credits.h"
 #include "pc_pick.h"
@@ -609,6 +610,7 @@ static const char* const HELP_LINES[] = {
     " freeze [0|1]   hold the selected enemy still (freeze all/none)",
     " about          PC port credits",
     " pccredits [0|1]  PC port credits block in the staff roll",
+    " letterbox [0|1]  cutscene black bars on/off (bare = toggle), saved",
     " loga / logb    log Harry+camera pos/angles to SilentHill.log",
     " net            online status, ghosts and markers here",
     " net reconnect  drop and re-join the master server",
@@ -1902,6 +1904,10 @@ void Pc_ConsoleExec(const char* line)
         } else {
             cprintf("afkegg: refused - %s", why);
         }
+    } else if (strcmp(cmd, "LETTERBOX") == 0) {
+        if (arg[0] == 0 || (arg[0] != '0') != (g_PcConfig.cutsceneLetterbox != 0))
+            PcConfig_LetterboxToggle();
+        cprintf("letterbox: %s", g_PcConfig.cutsceneLetterbox ? "on" : "off");
     } else if (strcmp(cmd, "NOCOL") == 0 || strcmp(cmd, "NOCOLLIDE") == 0) {
         cmd_nocol(arg);
     } else if (strcmp(cmd, "HEALTH") == 0 || strcmp(cmd, "HP") == 0) {
@@ -2063,8 +2069,9 @@ void Pc_ConsoleExec(const char* line)
         extern const char* GR_RtShadowStatus(void);
         extern int Pc_Rt_MaterialCount(void);
         if (arg[0]) {
-            g_PcConfig.rtReflections = g_PsyX_UseRtReflections = atoi(arg) ? 1 : 0;
-            PcConfig_SaveKeyValue("rt_reflections", g_PsyX_UseRtReflections ? "1" : "0");
+            g_PcConfig.rtReflections = atoi(arg) ? 1 : 0;
+            PcConfig_SaveKeyValue("rt_reflections", g_PcConfig.rtReflections ? "1" : "0");
+            Pc_Rt_ConsoleEffectSet(g_PcConfig.rtReflections);
         }
         cprintf("ray-traced reflections: %s (%s); %d materials in rt_materials.txt",
                 g_PsyX_UseRtReflections ? "on" : "off", GR_RtShadowStatus(), Pc_Rt_MaterialCount());
@@ -2321,8 +2328,9 @@ void Pc_ConsoleExec(const char* line)
         extern int g_PsyX_UseRtShadows;
         extern const char* GR_RtShadowStatus(void);
         if (arg[0]) {
-            g_PcConfig.rtShadows = g_PsyX_UseRtShadows = atoi(arg) ? 1 : 0;
-            PcConfig_SaveKeyValue("rt_shadows", g_PsyX_UseRtShadows ? "1" : "0");
+            g_PcConfig.rtShadows = atoi(arg) ? 1 : 0;
+            PcConfig_SaveKeyValue("rt_shadows", g_PcConfig.rtShadows ? "1" : "0");
+            Pc_Rt_ConsoleEffectSet(g_PcConfig.rtShadows);
         }
         cprintf("ray-traced shadows: %s (%s); needs a flashlight mode with shadows",
                 g_PsyX_UseRtShadows ? "on" : "off", GR_RtShadowStatus());
@@ -2354,7 +2362,7 @@ void Pc_ConsoleExec(const char* line)
                 }
             }
             PcConfig_SaveKeyValue("rt_ao", g_PcConfig.rtAo ? "1" : "0");
-            Pc_Rt_ApplyConfig();
+            Pc_Rt_ConsoleEffectSet(g_PcConfig.rtAo);
         }
         cprintf("ray-traced ambient occlusion: %s, strength %.2f, %d rays, radius %.0f (%s)",
                 g_PcConfig.rtAo ? "on" : "off", g_PcConfig.rtAoStrength, g_PcConfig.rtAoSamples, g_PcConfig.rtAoRadius,
@@ -2372,7 +2380,7 @@ void Pc_ConsoleExec(const char* line)
             snprintf(b, sizeof(b), "%.2f", g_PcConfig.rtGiStrength);
             PcConfig_SaveKeyValue("rt_gi_strength", b);
             PcConfig_SaveKeyValue("rt_gi", "1");
-            Pc_Rt_ApplyConfig();
+            Pc_Rt_ConsoleEffectSet(1);
         } else if (arg[0]) {
             float strength = -1.0f;
             int   rays = -1;
@@ -2392,7 +2400,7 @@ void Pc_ConsoleExec(const char* line)
                 }
             }
             PcConfig_SaveKeyValue("rt_gi", g_PcConfig.rtGi ? "1" : "0");
-            Pc_Rt_ApplyConfig();
+            Pc_Rt_ConsoleEffectSet(g_PcConfig.rtGi);
         }
         cprintf("ray-traced bounce light: %s, strength %.2f, %d rays (%s); needs the flashlight or the match lit",
                 g_PcConfig.rtGi ? "on" : "off", g_PcConfig.rtGiStrength, g_PcConfig.rtGiSamples, GR_RtShadowStatus());
@@ -2419,7 +2427,7 @@ void Pc_ConsoleExec(const char* line)
             g_PsyX_UseRtShadows = g_PsyX_UseRtReflections = g_PsyX_UseRtAo = 0;
         } else {
             Pc_Rt_ApplyConfig();
-            if (!g_PcConfig.rtShadows && !g_PcConfig.rtReflections && !g_PcConfig.rtAo) {
+            if (!g_PsyX_UseRtShadows && !g_PsyX_UseRtReflections && !g_PsyX_UseRtAo) {
                 g_PsyX_UseRtShadows = g_PsyX_UseRtReflections = g_PsyX_UseRtAo = 1;
                 g_PsyX_RtShadowSamples = 8;
                 g_PsyX_RtAoSamples     = 8;

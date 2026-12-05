@@ -9,8 +9,38 @@ name. Both are off by default and independent of each other.
 | Where | How |
 |---|---|
 | Preset | **Enhanced: RT Normal**, **RT High** or **RT Ultra** in the launcher's simple view, PC Options or the quick menu. Windows desktop build only |
-| `config.cfg` | `rt_shadows = 1`, `rt_reflections = 1`, `rt_ao = 1` |
-| Console | `rtshadows 1`, `rtreflections 1`, `rtao 1` (saved to the config) |
+| Advanced settings | **Ray Tracing** on the third page of PC Options (Advanced), or the quick menu's **Ray Tracing** page |
+| `config.cfg` | `ray_tracing = 1` with `rt_shadows = 1`, `rt_reflections = 1`, `rt_ao = 1` |
+| Console | `rtshadows 1`, `rtreflections 1`, `rtao 1` (saved to the config; turning one on also sets `ray_tracing = 1`) |
+
+`ray_tracing` is the switch over all the effects. Off, nothing is traced, but
+each effect keeps its own setting for the next time it is turned on. A config
+written before the switch existed, with an effect on, is read as `ray_tracing = 1`.
+
+### In the menus
+
+The Ray Tracing page shows only where the GPU can trace rays: the game asks
+Vulkan the first time a menu is opened, never at start-up. On Android, iOS, the
+web, Xbox and Linux the page is never there. With the switch off the page holds
+only the switch; turned on it shows:
+
+| Row | What it sets |
+|---|---|
+| Ray Tracing | `ray_tracing`. Turning it on with no effect chosen turns on shadows, reflections and occlusion; it also turns PGXP on, and sets `renderer = gl` for the next start when another renderer is in use |
+| Quality (RT Quality) | ray counts and size together: Low, Normal, High, Ultra, or Custom when they were set by hand. Normal, High and Ultra are the RT presets' numbers; Low is half size with one shadow ray |
+| Shadows, Reflections, Ambient Occlusion, Bounce Light | `rt_shadows`, `rt_reflections`, `rt_ao`, `rt_gi` |
+| Occlusion Strength (AO Strength) | `rt_ao_strength`, shown while occlusion is on |
+| Bounce Strength | `rt_gi_strength`, shown while bounce light is on |
+| Frame Blending | `rt_denoise`, in the quick menu only (the PC Options page is full) |
+
+| Quality | Traced at | Shadow rays | Occlusion rays | Bounce rays |
+|---|---|---|---|---|
+| Low | half size | 1 | 2 | 1 |
+| Normal | half size | 2 | 3 | 1 |
+| High | full size | 4 | 4 | 2 |
+| Ultra | full size | 8 | 8 | 4 |
+
+Shadow softness and the occlusion radius stay config and console settings.
 
 The three presets are Normal, High Quality and Ultra Quality with ray-traced
 shadows, reflections and ambient occlusion on:
@@ -43,6 +73,7 @@ When any of them is missing the shadow map is used, and the log says why in one
 
 | Key | Console | Default | Meaning |
 |---|---|---|---|
+| `ray_tracing` | `rt` (for this session only) | 0 | 1 = the effects below that are on are traced; 0 = none are |
 | `rt_shadows` | `rtshadows` | 0 | 1 = ray-traced flashlight shadows |
 | `rt_reflections` | `rtreflections` | 0 | 1 = ray-traced reflections on the surfaces in `gamedata/rt_materials.txt` |
 | `rt_shadow_samples` | `rtsamples` | 4 | shadow rays per pixel, 1 to 16 |

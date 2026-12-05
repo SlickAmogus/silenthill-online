@@ -567,6 +567,10 @@ SIZE_OVERRIDE = {
     # the mouth strands index 33, 36 and 37: those ends read past the array
     # and drew the strand out to wherever the garbage bone put it.
     "sharedData_800D5AB0_1_s05": 304,
+    # Romper collision keyframes, s_Keyframe[22] (20 B each). Clipped at 256 B
+    # (row 12.8): the Romper's hitbox and push shape for its later keyframes
+    # came from whatever followed the array.
+    "sharedData_800ED018_2_s02": 440,
     "sharedData_800ECA4C_2_s02": 4,
     "sharedData_800ECACC_2_s02": 4,
     "sharedData_800ECBD0_2_s02": 2,

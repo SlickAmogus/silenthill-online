@@ -254,6 +254,13 @@ void Screen_CutsceneCameraStateUpdate(void) // 0x80032904
             return;
     }
 
+#ifdef SH_PC_PORT
+    /* Only the bars go: the shade above still paces the cutscene camera. */
+    if (!g_PcConfig.cutsceneLetterbox)
+    {
+        return;
+    }
+#endif
     ot = &g_OtTags0[g_ActiveBufferIdx][4];
     AddPrim(ot, poly);
     AddPrim(ot, &poly[2]);

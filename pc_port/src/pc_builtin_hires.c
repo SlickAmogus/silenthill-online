@@ -181,17 +181,11 @@ void PcBuiltinHires_ModeRefresh(void)
 {
     int mode = g_PcConfig.builtinHires;
 
-    if (mode < PC_BUILTIN_HIRES_OFF || mode > PC_BUILTIN_HIRES_AFTER_PACK)
-        mode = PC_BUILTIN_HIRES_BEFORE_PACK;
-    /* A preset owns the choice between off and on; after-the-pack is the
-     * player's own and survives any preset but Original. */
+    /* 2 was "after the texture packs", which on is now. */
+    mode = (mode != 0) ? PC_BUILTIN_HIRES_ON : PC_BUILTIN_HIRES_OFF;
+    /* A preset owns the choice: on, except Original. */
     if (g_PcConfig.simpleMode)
-    {
-        if (PcConfig_SimplePresetDetect() == PC_SIMPLE_ORIGINAL)
-            mode = PC_BUILTIN_HIRES_OFF;
-        else if (mode == PC_BUILTIN_HIRES_OFF)
-            mode = PC_BUILTIN_HIRES_BEFORE_PACK;
-    }
+        mode = (PcConfig_SimplePresetDetect() == PC_SIMPLE_ORIGINAL) ? PC_BUILTIN_HIRES_OFF : PC_BUILTIN_HIRES_ON;
     s_mode = mode;
 }
 

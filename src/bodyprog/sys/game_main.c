@@ -2076,6 +2076,11 @@ void GameState_Boot_Update(void) // 0x80032D1C
                 Map_EffectTexturesLoad(NO_VALUE);
                 Fs_QueueStartRead(FILE_ANIM_HB_BASE_ANM, FS_BUFFER_0);
                 GameFs_TitleGfxLoad();
+                /* The first attract demo's savegame/config file is read by the
+                 * logo screen too; without it the demo starts from a zeroed
+                 * file and ends on its first frame. */
+                Demo_SequenceAdvance(0);
+                Demo_DemoDataRead();
             }
 #endif
             ScreenFade_Start(true, false, false);
@@ -3072,8 +3077,10 @@ void MainLoop(void) // 0x80032EE0
         {
             extern void Pc_Rt_FrameUpdate(void);
             extern void Pc_LocMarker_Frame(void);
+            extern void Pc_VolFog_FrameUpdate(void);
             Pc_Rt_FrameUpdate();
             Pc_LocMarker_Frame();
+            Pc_VolFog_FrameUpdate();
         }
 
         /* Release the freeze-frame the instant the world item-pickup ends
@@ -3329,6 +3336,10 @@ void MainLoop(void) // 0x80032EE0
             vCount     = g_Demo_VideoPresentInterval * H_BLANKS_PER_TICK;
             vCountCopy = g_UncappedVBlanks * H_BLANKS_PER_TICK;
             g_VBlanks  = g_Demo_VideoPresentInterval;
+#ifdef SH_PC_PORT
+            /* Frame generation spreads its frames over the demo's own step. */
+            s_PcFrameTickHz = (interval > 0) ? (60 / interval) : 60;
+#endif
         }
         else
         {

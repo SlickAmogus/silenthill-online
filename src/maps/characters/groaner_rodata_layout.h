@@ -1,0 +1,25 @@
+/* groaner_rodata_layout.h -- generated: one block for groaner collision keyframes,
+ * in MAP2_S00.BIN order, so a retail read past one table lands in the next as on
+ * the PSX. The initializer is in groaner_rodata.inc (bottom of groaner.c). */
+static s_Keyframe s_GroanerKeyframes[317];
+#define sharedData_800EEE54_2_s00 (&s_GroanerKeyframes[0])
+#define sharedData_800EF0AC_2_s00 (&s_GroanerKeyframes[30])
+#define sharedData_800EF19C_2_s00 (s_GroanerKeyframes[42])
+#define sharedData_800EF1B0_2_s00 (&s_GroanerKeyframes[43])
+#define sharedData_800EF250_2_s00 (&s_GroanerKeyframes[51])
+#define sharedData_800EF28C_2_s00 (&s_GroanerKeyframes[54])
+#define sharedData_800EF368_2_s00 (&s_GroanerKeyframes[65])
+#define sharedData_800EF4BC_2_s00 (s_GroanerKeyframes[82])
+#define sharedData_800EF4D0_2_s00 (&s_GroanerKeyframes[83])
+#define sharedData_800EF624_2_s00 (s_GroanerKeyframes[100])
+#define sharedData_800EF638_2_s00 (&s_GroanerKeyframes[101])
+#define sharedData_800EF7A0_2_s00 (s_GroanerKeyframes[119])
+#define sharedData_800EF7B4_2_s00 (&s_GroanerKeyframes[120])
+#define sharedData_800EFA84_2_s00 (&s_GroanerKeyframes[156])
+#define sharedData_800EFCDC_2_s00 (&s_GroanerKeyframes[186])
+#define sharedData_800EFF48_2_s00 (&s_GroanerKeyframes[217])
+#define sharedData_800F0038_2_s00 (&s_GroanerKeyframes[229])
+#define sharedData_800F00EC_2_s00 (&s_GroanerKeyframes[238])
+#define sharedData_800F0268_2_s00 (&s_GroanerKeyframes[257])
+#define sharedData_800F03A8_2_s00 (&s_GroanerKeyframes[273])
+#define sharedData_800F04C0_2_s00 (&s_GroanerKeyframes[287])
