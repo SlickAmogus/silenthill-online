@@ -2620,20 +2620,6 @@ void PcConfig_SimplePresetApply(int p)
     else if (scale < 0.0f)
         s_presetScalePending = p;
 
-    g_PcConfig.perPixelLighting   = v.pplight;
-    g_PcConfig.charaPerPixelLight = v.charaPp;
-    if (v.hero >= 0)
-        g_PcConfig.heroLight = v.hero;
-
-    /* The render scale stays the player's to change after; picking a preset
-     * sets it, as picking one sets the resolution. */
-    scale = PC_SIMPLE_KEEPS_SIZE ? 0.0f : PcConfig_SimplePresetScale(p);
-    s_presetScalePending = -1;
-    if (scale > 0.0f)
-        PcConfig_SimpleSetScale(scale);
-    else if (scale < 0.0f)
-        s_presetScalePending = p;
-
     if (!PC_SIMPLE_KEEPS_SIZE)
         g_PcConfig.nativeResolution = v.native;
     g_PcConfig.vsync              = v.vsync;

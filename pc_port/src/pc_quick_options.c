@@ -38,6 +38,7 @@
 #include "pc_confirm_dialog.h"
 #include "pc_mouse_cursor.h"
 #include "pc_config.h"
+#include <PsyX/PsyX_public.h>
 #include "lang_text.h"
 #include "pc_cheats.h"
 #include "pc_confirm_dialog.h"
@@ -82,7 +83,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_LINEGAP, QO_X_CHARALIGHT, QO_X_PPLIGHT, QO_X_HEROLIGHT, QO_X_HEROLIGHTFL, QO_X_FACEANIM,
        QO_X_CROSSHAIRMELEE, QO_X_AUTORELOAD,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
-       QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW };
+       QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
+       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX };
 extern const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz);
 extern void        PcOpt_QuickExtraAdjust(int which, int dir);
 extern void        PcOpt_QuickViewReset(int mode);
@@ -95,7 +97,7 @@ extern const char* const PC_PGXP_FOG_MSG;
 
 #define QO_X_QUICK_WEAPONS 1000
 #define QO_GARBAGE  48
-#define QO_MAX_ROWS 30
+#define QO_MAX_ROWS 32
 /* CONTROLS is appended last, so every existing section index -- and the "Next
  * page (X)" label baked into each table -- stays where it was. Its rows differ
  * by platform (s_page5 / s_pageControls). */
@@ -183,10 +185,13 @@ static const QoRowDef s_page0[] = {
     { ROW_OPT,   "use_pgxp",             0, NULL },  /* PGXP */
     { ROW_EXTRA, NULL, QO_X_PGXPSNOW,       "PGXP Affects Snow" },  /* PGXP on only: qo_page0_rows */
     { ROW_OPT,   "msaa",                 0, NULL },  /* Antialiasing (restart) */
+    { ROW_OPT,   "render_scale",         0, NULL },
     { ROW_OPT,   "post_process",         0, NULL },
     { ROW_OPT,   "tonemap",              0, NULL },
     { ROW_OPT,   "fog_strength",         0, NULL },
     { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },  /* fog below 1.0 only: qo_page0_rows */
+    { ROW_EXTRA, NULL, QO_X_VOLFOG,         "Volumetric Fog" },  /* where it can run: qo_page0_rows */
+    { ROW_EXTRA, NULL, QO_X_VOLFOGDENS,     "Volumetric Fog Density" },
     { ROW_OPT,   "flashlight_mode",      0, NULL },
     { ROW_OPT,   "flashlight_intensity", 0, NULL },
     { ROW_OPT,   "flashlight_size",      0, NULL },
@@ -203,11 +208,10 @@ static const QoRowDef s_page0[] = {
     { ROW_EXTRA, NULL, QO_X_FACEANIM,       "Character Face Animation (WIP)" },
     { ROW_OPT,   "bullet_decals",        0, NULL },
     { ROW_OPT,   "hd_font",              0, NULL },
-    { ROW_OPT,   "builtin_hires",        0, "Load included HiRes textures" },
+    { ROW_OPT,   "builtin_hires",        0, "Load Built-in Materials" },
 #if defined(QO_MOBILE)
     /* Frame cap, beside Weather_Rate for the same reason the Options menu puts
      * them together: both decide how fast the world ticks. */
-    { ROW_OPT,   "use_pgxp",             0, NULL },  /* PGXP */
     { ROW_OPT,   "fps_cap",              0, NULL },  /* FPS_Limit */
 #endif
     { ROW_OPT,   "weather_sim_hz",       0, NULL },  /* Weather_Rate: 30 or 60 Hz */
@@ -223,6 +227,7 @@ static const QoRowDef s_page0Simple[] = {
 #if defined(__ANDROID__) || defined(SH_IOS)
     { ROW_OPT,   "widescreen_mode",      0, NULL },  /* Aspect_Ratio */
 #endif
+    { ROW_OPT,   "render_scale",         0, NULL },
     { ROW_EXTRA, NULL, QO_X_SDITHER,        "Dithering" },
     { ROW_OPT,   "post_process",         0, NULL },
     { ROW_OPT,   "tonemap",              0, NULL },
@@ -246,6 +251,7 @@ static const QoRowDef s_page1[] = {
     { ROW_EXTRA, NULL, QO_X_CROSSHAIRSTYLE,  "Crosshair Style" },
     { ROW_EXTRA, NULL, QO_X_CROSSHAIRMELEE,  "Hide Crosshair for Melee" },
     { ROW_OPT,   "low_health_glow",      0, NULL },
+    { ROW_EXTRA, NULL, QO_X_LETTERBOX,       "Cutscene Letterbox" },
 /* Not on mobile: it would not do anything. PsyX_SPUAL_SetOutputMode is an
  * empty stub on the software backend and GetOutputMode always answers
  * stereo -- the only surround path for the software SPU is audio_spatial,
@@ -574,15 +580,18 @@ static const QoRowDef* qo_controls_page(int* count)
 #endif
 
 /* World Visibility only exists below fog 1.0, where the fog plane no longer
- * ends the view, so the page drops the row otherwise. Filtered here, before
- * the mobile chunker, so the phone pages are cut from the same list. */
+ * ends the view, and the volumetric fog only where the renderer can draw it
+ * (desktop GL, never GLES), so the page drops those rows otherwise. Filtered
+ * here, before the mobile chunker, so the phone pages are cut from the same list. */
 static const QoRowDef* qo_page0_rows(int* count)
 {
     static QoRowDef s_noWv[sizeof(s_page0) / sizeof(s_page0[0])];
     static int      s_noWvCount = 0, s_lastShow = -1;
     extern int      g_PsxUsePgxp;
-    /* bit 0: World Visibility shows (fog below 1.0); bit 1: PGXP Affects Snow shows (PGXP on). */
-    int             show = (g_PcConfig.fogStrength < 1.0f ? 1 : 0) | (g_PsxUsePgxp ? 2 : 0);
+    /* bit 0: World Visibility shows (fog below 1.0); bit 1: PGXP Affects Snow shows (PGXP on);
+     * bit 2: the volumetric fog rows show (renderer supports it). */
+    int             show = (g_PcConfig.fogStrength < 1.0f ? 1 : 0) | (g_PsxUsePgxp ? 2 : 0) |
+                           (PsyX_VolFog_Supported() ? 4 : 0);
     static int      s_builtFor = -1;
     int             i;
 
@@ -604,7 +613,7 @@ static const QoRowDef* qo_page0_rows(int* count)
         s_lastShow      = show;
         s_viewRowsDirty = 1;
     }
-    if (show == 3)
+    if (show == 7)
     {
         *count = (int)(sizeof(s_page0) / sizeof(s_page0[0]));
         return s_page0;
@@ -618,6 +627,9 @@ static const QoRowDef* qo_page0_rows(int* count)
             if (s_page0[i].kind == ROW_EXTRA && s_page0[i].extra == QO_X_WORLDVIS && !(show & 1))
                 continue;
             if (s_page0[i].kind == ROW_EXTRA && s_page0[i].extra == QO_X_PGXPSNOW && !(show & 2))
+                continue;
+            if (s_page0[i].kind == ROW_EXTRA &&
+                (s_page0[i].extra == QO_X_VOLFOG || s_page0[i].extra == QO_X_VOLFOGDENS) && !(show & 4))
                 continue;
             s_noWv[s_noWvCount++] = s_page0[i];
         }
@@ -1844,11 +1856,7 @@ static void qo_row_value(const QoRowDef* r, char* out, int n)
         const void* h = PcOpt_QuickFind(r->key);
         const char* v = h ? PcOpt_QuickLabel(h, buf, (int)sizeof(buf)) : "?";
         int i;
-        if (strcmp(v, "Before_Pack") == 0)
-            v = Pc_LangQuick("Before Tex. Pack");
-        else if (strcmp(v, "After_Pack") == 0)
-            v = Pc_LangQuick("After Tex. Pack");
-        else if (h)
+        if (h)
             v = Pc_LangQuickMenu(v);
         for (i = 0; i < n - 1 && v[i]; i++)
             out[i] = (v[i] == '_') ? ' ' : v[i];

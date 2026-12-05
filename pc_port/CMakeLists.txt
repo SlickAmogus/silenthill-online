@@ -500,9 +500,9 @@ add_dependencies(SilentHillPC gen_build_info)
 target_include_directories(SilentHillPC PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
 # The commented config.cfg template, compiled in so the game can write it when
-# the file is missing (a package without one, or a deleted one).
-# CMAKE_CURRENT_*: on iOS this file is a subdirectory of ios_port, so the
-# top-level CMAKE_SOURCE_DIR is not pc_port.
+# the file is missing (a package without one, or a deleted one). CURRENT dirs:
+# on iOS and Android pc_port is added by add_subdirectory, so CMAKE_SOURCE_DIR
+# is the app project's folder, not pc_port.
 add_custom_command(
     OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/sh_config_default.inc
     COMMAND ${CMAKE_COMMAND}

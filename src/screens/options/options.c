@@ -52,6 +52,7 @@ extern int Ios_ShowRetroAchievementsLogin(void);
 #ifdef SH_PC_PORT
 #include "lang_quick.h" /* quick-menu row values */
 #include "pc_pplit.h"
+#include "pc_rt.h"
 #endif
 #include "lang_pack.h" /* PC-side pack language label (Polish) */
 #include "lang_ar.h"
@@ -257,7 +258,6 @@ static const int VAL_VSYNC[] = { 0, 1 };
 static const int VAL_FILT[]  = { 0, 1, 2, 3, 4, 5, 6 };
 static const int VAL_ONOFF[] = { 0, 1 };
 static const int VAL_AA[]    = { 0, 2, 4, 8 };
-static const int VAL_HIRES[] = { 0, 1, 2 };
 static const int VAL_POST[]  = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
 static const int VAL_TONE[]  = { 0, 1, 2, 3 };
 /* widescreen_mode: 1 fills the screen, 0 is 4:3 with bars at the sides. */
@@ -283,8 +283,6 @@ static const char* const LBL_FILT[]  = { "Off", "Bilinear", "Trilinear",
                                          "Aniso_2x", "Aniso_4x", "Aniso_8x", "Aniso_16x" };
 static const char* const LBL_ONOFF[] = { "Off", "On" };
 static const char* const LBL_AA[]    = { "Off", "2x", "4x", "8x" };
-/* Before or after the texture packs; the quick menu spells them out. */
-static const char* const LBL_HIRES[] = { "Off", "Before_Pack", "After_Pack" };
 static const char* const LBL_POST[]  = { "Off", "CRT", "Scanlines", "Vignette", "Color_Grade", "Film_Grain", "Sharpen", "PSX_Retro", "Cinematic" };
 static const char* const LBL_TONE[]  = { "Off", "Reinhard", "ACES", "Filmic" };
 static const char* const LBL_ASPECT[] = { "Match_Screen", "4:3" };
@@ -380,7 +378,7 @@ static const s_PcOpt PCOPT_X[] = {
      * disc's own letters. */
     { "HD_Font",           &g_PcConfig.hdFont,            "hd_font",                VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
     /* The port's own textures and material maps (gamedata/hires.dat). */
-    { "HiRes_Textures",    &g_PcConfig.builtinHires,      "builtin_hires",          VAL_HIRES, 3, LBL_HIRES, NULL, 1, PCK_INT },
+    { "Builtin_Materials", &g_PcConfig.builtinHires,      "builtin_hires",          VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
     { "Prev_Page",         NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_PREV },
     { "Next_Page",         NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_NEXT },
     { "Back",              NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_BACK },
@@ -1236,7 +1234,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_LINEGAP, QO_X_CHARALIGHT, QO_X_PPLIGHT, QO_X_HEROLIGHT, QO_X_HEROLIGHTFL, QO_X_FACEANIM,
        QO_X_CROSSHAIRMELEE, QO_X_AUTORELOAD,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
-       QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW };
+       QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
+       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX };
 
 /* display_aspect = crt puts the picture on (4:3 x trim), so one framebuffer
  * pixel lands on screen this many times wider than tall at trim 1.0. It is the
@@ -1373,8 +1372,19 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
         return g_PcConfig.worldVisibility ? Pc_LangQuick("Full") : Pc_LangQuickMenu("Off");
     case QO_X_CROSSHAIRMELEE:
         return Pc_LangQuickMenu(g_PcConfig.crosshairHideMelee ? "On" : "Off");
+    case QO_X_LETTERBOX:
+        return Pc_LangQuickMenu(g_PcConfig.cutsceneLetterbox ? "On" : "Off");
     case QO_X_PGXPSNOW:
         return Pc_LangQuickMenu(g_PcConfig.pgxpSnow ? "On" : "Off");
+    case QO_X_RTDENOISE:
+        return Pc_LangQuickMenu(g_PcConfig.rtDenoise ? "On" : "Off");
+    case QO_X_VOLFOG:
+        return Pc_LangQuickMenu(g_PcConfig.volFog ? "On" : "Off");
+    /* Marked "(off)" while the fog is off, like Dream Blur Strength. */
+    case QO_X_VOLFOGDENS:
+        snprintf(buf, bufsz, "%d%%%s%s", (int)(g_PcConfig.volFogDensity * 100.0f + 0.5f),
+                 g_PcConfig.volFog ? "" : "  ", g_PcConfig.volFog ? "" : Pc_LangQuick("(off)"));
+        return buf;
     case QO_X_GYROAIM: {
         static const char* const lbl[3] = { "Off", "While Aiming", "Always" };
         int i = (g_PcConfig.gyroAim >= 0 && g_PcConfig.gyroAim < 3) ? g_PcConfig.gyroAim : 0;
@@ -1961,6 +1971,31 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
         Sd_PlaySfx(Sfx_MenuMove, 0, 64);
         break;
     }
+    case QO_X_VOLFOG:
+        g_PcConfig.volFog = !g_PcConfig.volFog;
+        PcConfig_SaveKeyValue("vol_fog", g_PcConfig.volFog ? "1" : "0");
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    case QO_X_VOLFOGDENS: {
+        char  b[16];
+        float v = g_PcConfig.volFogDensity + (float)dir * 0.1f;
+
+        v = (float)(int)(v * 10.0f + 0.5f) / 10.0f;
+        g_PcConfig.volFogDensity = (v < 0.1f) ? 0.1f : ((v > 3.0f) ? 3.0f : v);
+        snprintf(b, sizeof(b), "%.2f", g_PcConfig.volFogDensity);
+        PcConfig_SaveKeyValue("vol_fog_density", b);
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    }
+    case QO_X_RTDENOISE:
+        g_PcConfig.rtDenoise = !g_PcConfig.rtDenoise;
+        PcConfig_SaveKeyValue("rt_denoise", g_PcConfig.rtDenoise ? "1" : "0");
+        Pc_Rt_ApplyConfig();
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    case QO_X_LETTERBOX:
+        PcConfig_LetterboxToggle();
+        break;
     /* Pc_CrosshairDraw reads it each frame, so it applies live. */
     case QO_X_CROSSHAIRMELEE:
         g_PcConfig.crosshairHideMelee = !g_PcConfig.crosshairHideMelee;
@@ -2158,6 +2193,7 @@ void Pc_Options_ResetToDefaults(void)
          * not a table row; Pc_ControlStyleSet swaps the binds and saves it. */
         g_PcConfig.controlStyle = d->controlStyle;
         Pc_ControlStyleSet(d->controlStyle);
+        Pc_Rt_ApplyConfig();
         /* Character Select's choices are settings too. */
         {
             extern void Pc_CharaSelect_ResetAll(void);

@@ -952,7 +952,6 @@ const char* PcPort_GetGameDiscPath(void)
         return g_GameDiscPath;
     g_DiscResolved = 1;
 
-    nroots = BuildDiscSearchRoots(roots, DISC_ROOT_MAX);
     if (s_DiscArgPath[0] != '\0')
     {
         int probed = Pc_DetectRegionFromBin(s_DiscArgPath);
@@ -969,6 +968,8 @@ const char* PcPort_GetGameDiscPath(void)
         SH_WARN("--game %s: not a readable PSX disc image, falling back to gamedata/",
                 s_DiscArgPath);
     }
+
+    nroots = BuildDiscSearchRoots(roots, DISC_ROOT_MAX);
 
     /* Config `disc_image` (launcher Disc dropdown): an exact filename beats
      * every auto rule — this is how fan-translated / modified images get
