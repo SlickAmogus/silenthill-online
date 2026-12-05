@@ -39,6 +39,7 @@ built-in quick lists.
 | `map <name>` | Set the New-Game start map (loads on next New Game; doesn't warp mid-session). |
 | `about` / `credits` | PC port credits: build id plus the same block the staff roll appends. |
 | `pccredits [0\|1]` | Append the PC Port Credits block to the end of the staff roll (toggles if no arg). The roll's scroll rate is its length divided by its line count, so the extra lines tighten the step slightly and the roll still ends on the music. Config key `pc_port_credits`. **(saved)** |
+| `letterbox [0\|1]` | The black bars at the top and bottom of the screen during cutscenes, on or off (toggles if no arg). The scene plays the same either way. Also on the quick menu's HUD page as **Cutscene Letterbox**. Config key `cutscene_letterbox`. **(saved)** |
 
 ## Selecting things in the scene
 

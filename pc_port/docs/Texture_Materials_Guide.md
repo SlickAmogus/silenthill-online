@@ -273,11 +273,10 @@ From first to last:
 
 1. A piece of yours in `gamedata/load/`.
 2. A whole-texture or palette-row replacement of yours.
-3. The port's own included texture, when **Load included HiRes textures** is set to
-   *After Tex. Pack*.
+3. The port's own included texture, while **Load Built-in Materials** is on (the
+   default).
 4. An installed texture pack.
-5. The port's own included texture, on the default *Before Tex. Pack* setting.
-6. The disc's art.
+5. The disc's art.
 
 So a file of yours in `gamedata/load/` over the same texture always shows, whatever the
 port ships or a pack holds. The included textures are in `gamedata/hires.dat` and can be turned off with

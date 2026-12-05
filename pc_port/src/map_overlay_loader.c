@@ -78,6 +78,13 @@ s_MapOverlayHdr* MapOverlay_Load(e_MapIdx id)
         MapOverlay_Unload();
         snprintf(s_currentName, sizeof(s_currentName), "%s", mapName);
         SH_DBG("[MapOverlay] Using built-in %s", mapName);
+        {
+            extern void DahliaAnimInfos_MapApply(const char* mapName);
+            extern void KaufmannAnimInfos_MapApply(const char* mapName);
+
+            DahliaAnimInfos_MapApply(mapName);
+            KaufmannAnimInfos_MapApply(mapName);
+        }
         return &g_MapOverlayHeader_map0_s00;
     }
 
@@ -156,6 +163,16 @@ s_MapOverlayHdr* MapOverlay_Load(e_MapIdx id)
 
     snprintf(s_currentName, sizeof(s_currentName), "%s", mapName);
     SH_DBG("[MapOverlay] Loaded %s from %s", symbolName, dllPath);
+
+    /* Character anim tables the exe holds once, but which some overlays
+     * carry with other values: put this map's in place. */
+    {
+        extern void DahliaAnimInfos_MapApply(const char* mapName);
+        extern void KaufmannAnimInfos_MapApply(const char* mapName);
+
+        DahliaAnimInfos_MapApply(mapName);
+        KaufmannAnimInfos_MapApply(mapName);
+    }
     return header;
 }
 

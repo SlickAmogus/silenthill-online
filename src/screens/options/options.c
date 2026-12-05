@@ -34,6 +34,7 @@
 #ifdef SH_PC_PORT
 #include "lang_quick.h" /* quick-menu row values */
 #include "pc_pplit.h"
+#include "pc_rt.h"
 #endif
 #include "lang_pack.h" /* PC-side pack language label (Polish) */
 #include "lang_ar.h"
@@ -88,6 +89,8 @@ extern int g_cfg_textureFilter;
 extern int g_cfg_bilinearFiltering;
 extern int g_cfg_anisoLevel;
 extern int g_PsxUsePgxp;
+extern float g_PsyX_RtAoStrength;
+extern float g_PsyX_RtGiStrength;
 extern int g_cfg_postProcess;
 extern int g_cfg_dreamFeedback;
 extern float g_PsxFeedbackDampBlend;
@@ -136,7 +139,7 @@ static s32 g_PcOptionsMenu_Page       = 0; /* index into PCOPT_PAGES */
  * which is the right behaviour for a pointer that is already there. */
 s32 g_PcOptions_HighlightSnap = 0;
 
-enum { PCK_INT, PCK_RES, PCK_FILTER, PCK_WINMODE, PCK_VSYNC, PCK_SLIDER, PCK_MAP, PCK_FLMODE, PCK_DITHER, PCK_PRESET, PCK_SDITHER, PCK_CFGMODE, PCK_NEXT, PCK_PREV, PCK_BACK, PCK_CHARA, PCK_QOLMODS };
+enum { PCK_INT, PCK_RES, PCK_FILTER, PCK_WINMODE, PCK_VSYNC, PCK_SLIDER, PCK_MAP, PCK_FLMODE, PCK_DITHER, PCK_PRESET, PCK_SDITHER, PCK_CFGMODE, PCK_RTON, PCK_RTQUAL, PCK_RT, PCK_NEXT, PCK_PREV, PCK_BACK, PCK_CHARA, PCK_QOLMODS };
 
 /* PC-options row origin. The heading sits at y=20 and the rows used to start at 56,
  * leaving a full empty row beneath it while the pages ran off the BOTTOM of the
@@ -175,7 +178,6 @@ static const int VAL_VSYNC[] = { 0, 1 };
 static const int VAL_FILT[]  = { 0, 1, 2, 3, 4, 5, 6 };
 static const int VAL_ONOFF[] = { 0, 1 };
 static const int VAL_AA[]    = { 0, 2, 4, 8 };
-static const int VAL_HIRES[] = { 0, 1, 2 };
 static const int VAL_POST[]  = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
 static const int VAL_TONE[]  = { 0, 1, 2, 3 };
 static const int VAL_CON[]   = { 0, 1, 2, 3 };
@@ -194,7 +196,6 @@ static const char* const LBL_FILT[]  = { "Off", "Bilinear", "Trilinear",
 static const char* const LBL_ONOFF[] = { "Off", "On" };
 static const char* const LBL_AA[]    = { "Off", "2x", "4x", "8x" };
 /* Before or after the texture packs; the quick menu spells them out. */
-static const char* const LBL_HIRES[] = { "Off", "Before_Pack", "After_Pack" };
 static const char* const LBL_POST[]  = { "Off", "CRT", "Scanlines", "Vignette", "Color_Grade", "Film_Grain", "Sharpen", "PSX_Retro", "Cinematic" };
 static const char* const LBL_TONE[]  = { "Off", "Reinhard", "ACES", "Filmic" };
 static const char* const LBL_CON[]   = { "Off", "External", "In_Game", "Both" };
@@ -246,7 +247,7 @@ static const s_PcOpt PCOPT_X[] = {
      * disc's own letters. */
     { "HD_Font",           &g_PcConfig.hdFont,            "hd_font",                VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
     /* The port's own textures and material maps (gamedata/hires.dat). */
-    { "HiRes_Textures",    &g_PcConfig.builtinHires,      "builtin_hires",          VAL_HIRES, 3, LBL_HIRES, NULL, 1, PCK_INT },
+    { "Builtin_Materials", &g_PcConfig.builtinHires,      "builtin_hires",          VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
     { "Prev_Page",         NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_PREV },
     { "Next_Page",         NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_NEXT },
     { "Back",              NULL,                          NULL,                     NULL,      0, NULL,      NULL, 0, PCK_BACK },
@@ -360,6 +361,41 @@ static const s_PcOpt PCOPT_H[] = {
     { "Back",              NULL,                           NULL,                    NULL,      0, NULL,      NULL, 0, PCK_BACK },
 };
 
+/* Ray tracing (advanced, and only where the GPU traces rays: PcOpt_Pages).
+ * The rows under Ray_Tracing show only while it is on, and a strength only
+ * while its effect is on (PcOpt_RtRowShown); everything showing is eleven rows,
+ * what a page holds. Frame blending is in the quick menu only. Shadow
+ * softness, the occlusion radius and the per-effect ray counts stay config and
+ * console settings: RT_Quality sets the ray counts together, as the RT presets
+ * do. */
+static const s_PcOpt PCOPT_R[] = {
+    { "Ray_Tracing",       &g_PcConfig.rayTracing,    "ray_tracing",       NULL,      0, NULL,      NULL, 1, PCK_RTON   },
+    { "RT_Quality",        NULL,                      "rt_quality",        NULL,      0, NULL,      NULL, 1, PCK_RTQUAL },
+    { "RT_Shadows",        &g_PcConfig.rtShadows,     "rt_shadows",        VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_RT     },
+    { "RT_Reflections",    &g_PcConfig.rtReflections, "rt_reflections",    VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_RT     },
+    { "Ambient_Occlusion", &g_PcConfig.rtAo,          "rt_ao",             VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_RT     },
+    { "AO_Strength",       NULL, "rt_ao_strength",    NULL, 0, NULL, NULL, 1, PCK_SLIDER, &g_PcConfig.rtAoStrength, &g_PsyX_RtAoStrength, 0.0f, 1.0f, 0.05f },
+    { "Bounce_Light",      &g_PcConfig.rtGi,          "rt_gi",             VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_RT     },
+    { "Bounce_Strength",   NULL, "rt_gi_strength",    NULL, 0, NULL, NULL, 1, PCK_SLIDER, &g_PcConfig.rtGiStrength, &g_PsyX_RtGiStrength, 0.0f, 10.0f, 0.5f },
+    { "Prev_Page",         NULL,                      NULL,                NULL,      0, NULL,      NULL, 0, PCK_PREV   },
+    { "Next_Page",         NULL,                      NULL,                NULL,      0, NULL,      NULL, 0, PCK_NEXT   },
+    { "Back",              NULL,                      NULL,                NULL,      0, NULL,      NULL, 0, PCK_BACK   },
+};
+#define PCOPT_R_COUNT ((int)(sizeof(PCOPT_R) / sizeof(PCOPT_R[0])))
+
+static int PcOpt_RtRowShown(const s_PcOpt* e)
+{
+    if (e->kind == PCK_RTON || e->kind >= PCK_NEXT)
+        return 1;
+    if (!g_PcConfig.rayTracing)
+        return 0;
+    if (e->ffield == &g_PcConfig.rtAoStrength)
+        return g_PcConfig.rtAo != 0;
+    if (e->ffield == &g_PcConfig.rtGiStrength)
+        return g_PcConfig.rtGi != 0;
+    return 1;
+}
+
 /* Simple mode (the launcher's default view): the graphics rows give way to the
  * launcher's quality presets, which own every graphics setting. */
 static const s_PcOpt PCOPT_SG[] = {
@@ -404,6 +440,7 @@ typedef struct
 static const s_PcOptPage PCOPT_PAGES_ADV[] = {
     { PCOPT_G, (int)(sizeof(PCOPT_G) / sizeof(PCOPT_G[0])), 196 },
     { PCOPT_X, (int)(sizeof(PCOPT_X) / sizeof(PCOPT_X[0])), 204 },
+    { PCOPT_R, PCOPT_R_COUNT,                               240 },
     { PCOPT_N, (int)(sizeof(PCOPT_N) / sizeof(PCOPT_N[0])), 240 },
     { PCOPT_S, (int)(sizeof(PCOPT_S) / sizeof(PCOPT_S[0])), 204 },
     { PCOPT_C, (int)(sizeof(PCOPT_C) / sizeof(PCOPT_C[0])), 240 },
@@ -417,9 +454,36 @@ static const s_PcOptPage PCOPT_PAGES_SIMPLE[] = {
     { PCOPT_T,  (int)(sizeof(PCOPT_T)  / sizeof(PCOPT_T[0])),  240 },
     { PCOPT_H,  (int)(sizeof(PCOPT_H)  / sizeof(PCOPT_H[0])),  240 },
 };
-#define PCOPT_PAGES      (g_PcConfig.simpleMode ? PCOPT_PAGES_SIMPLE : PCOPT_PAGES_ADV)
-#define PCOPT_PAGE_COUNT (g_PcConfig.simpleMode ? (int)(sizeof(PCOPT_PAGES_SIMPLE) / sizeof(PCOPT_PAGES_SIMPLE[0])) \
-                                                : (int)(sizeof(PCOPT_PAGES_ADV) / sizeof(PCOPT_PAGES_ADV[0])))
+#define PCOPT_ADV_COUNT ((int)(sizeof(PCOPT_PAGES_ADV) / sizeof(PCOPT_PAGES_ADV[0])))
+
+/* The pages of the mode in use; the ray tracing page only where it can run. */
+static const s_PcOptPage* PcOpt_Pages(int* n)
+{
+    static s_PcOptPage list[PCOPT_ADV_COUNT];
+    int                i, k = 0;
+
+    if (g_PcConfig.simpleMode)
+    {
+        *n = (int)(sizeof(PCOPT_PAGES_SIMPLE) / sizeof(PCOPT_PAGES_SIMPLE[0]));
+        return PCOPT_PAGES_SIMPLE;
+    }
+    for (i = 0; i < PCOPT_ADV_COUNT; i++)
+        if (PCOPT_PAGES_ADV[i].rows != PCOPT_R || Pc_Rt_Available())
+            list[k++] = PCOPT_PAGES_ADV[i];
+    *n = k;
+    return list;
+}
+
+static int PcOpt_PageCount(void)
+{
+    int n;
+
+    PcOpt_Pages(&n);
+    return n;
+}
+
+#define PCOPT_PAGES      (PcOpt_Pages(&(int){ 0 }))
+#define PCOPT_PAGE_COUNT (PcOpt_PageCount())
 
 /* The row of this kind on the page now showing (or of the other kind, on the
  * first and last pages, which have only one of the two). */
@@ -469,10 +533,21 @@ static void PcMouse_InjectDir(int dir)
 
 const s_PcOpt* PcOpt_PageByIndex(int page, int* count)
 {
+    static s_PcOpt rtShown[PCOPT_R_COUNT];
+    int            i, k = 0;
+
     if (page < 0 || page >= PCOPT_PAGE_COUNT)
         page = PCOPT_PAGE_COUNT - 1;
-    *count = PCOPT_PAGES[page].count;
-    return PCOPT_PAGES[page].rows;
+    if (PCOPT_PAGES[page].rows != PCOPT_R)
+    {
+        *count = PCOPT_PAGES[page].count;
+        return PCOPT_PAGES[page].rows;
+    }
+    for (i = 0; i < PCOPT_R_COUNT; i++)
+        if (PcOpt_RtRowShown(&PCOPT_R[i]))
+            rtShown[k++] = PCOPT_R[i];
+    *count = k;
+    return rtShown;
 }
 
 static const s_PcOpt* PcOpt_Page(int* count)
@@ -609,6 +684,12 @@ static const char* PcOpt_ValueLabel(const s_PcOpt* e, char* buf, int bufsz)
     }
     if (e->kind == PCK_CFGMODE) {
         return g_PcConfig.simpleMode ? "Simple" : "Advanced";
+    }
+    if (e->kind == PCK_RTON) {
+        return g_PcConfig.rayTracing ? "On" : "Off";
+    }
+    if (e->kind == PCK_RTQUAL) {
+        return Pc_Rt_QualityName(Pc_Rt_Quality());
     }
     if (e->field == NULL)
         return "";
@@ -750,6 +831,16 @@ static void PcOpt_AdjustRow(const s_PcOpt* e, int dir)
         PcConfig_SaveKeyValue("simple_mode", g_PcConfig.simpleMode ? "1" : "0");
         return;
     }
+    if (e->kind == PCK_RTON) {
+        Pc_Rt_SetMaster(!g_PcConfig.rayTracing);
+        SH_DBG_ECHO("%s: %s", e->name, PcOpt_ValueLabel(e, vbuf, sizeof(vbuf)));
+        return;
+    }
+    if (e->kind == PCK_RTQUAL) {
+        Pc_Rt_QualityStep(dir);
+        SH_DBG_ECHO("%s: %s", e->name, PcOpt_ValueLabel(e, vbuf, sizeof(vbuf)));
+        return;
+    }
     if (e->field == NULL)
         return;
 
@@ -767,6 +858,8 @@ static void PcOpt_AdjustRow(const s_PcOpt* e, int dir)
             PsyX_ApplyVsync(g_PcConfig.vsync);
         } else if (e->kind == PCK_FLMODE) {
             Pc_FlashlightModeApply(*e->field, 1);
+        } else if (e->kind == PCK_RT) {
+            Pc_Rt_ApplyConfig();
         } else if (e->live) {
             *e->live = *e->field;
         }
@@ -788,6 +881,11 @@ const void* PcOpt_QuickFind(const char* key)
     int page, count, i;
     if (key == NULL)
         return NULL;
+    /* The ray tracing page is a filtered copy, rebuilt as rows come and go: a
+     * handle into it would change rows under the quick menu. */
+    for (i = 0; i < PCOPT_R_COUNT; i++)
+        if (PCOPT_R[i].key && strcmp(PCOPT_R[i].key, key) == 0)
+            return &PCOPT_R[i];
     for (page = 0; page < PCOPT_PAGE_COUNT; page++) {
         const s_PcOpt* tbl = PcOpt_PageByIndex(page, &count);
         for (i = 0; i < count; i++)
@@ -829,7 +927,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_DREAMSTR, QO_X_DREAMBLUR, QO_X_DPADMOVE, QO_X_CROSSHAIRSTYLE,
        QO_X_LINEGAP, QO_X_CHARALIGHT, QO_X_PPLIGHT, QO_X_HEROLIGHT, QO_X_HEROLIGHTFL, QO_X_FACEANIM,
        QO_X_CROSSHAIRMELEE, QO_X_AUTORELOAD, QO_X_WORLDVIS, QO_X_FLASHAIM,
-       QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_RES, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW };
+       QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_RES, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
+       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX };
 
 /* display_aspect = crt puts the picture on (4:3 x trim), so one framebuffer
  * pixel lands on screen this many times wider than tall at trim 1.0. It is the
@@ -960,8 +1059,19 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
         return g_PcConfig.worldVisibility ? Pc_LangQuick("Full") : Pc_LangQuickMenu("Off");
     case QO_X_CROSSHAIRMELEE:
         return Pc_LangQuickMenu(g_PcConfig.crosshairHideMelee ? "On" : "Off");
+    case QO_X_LETTERBOX:
+        return Pc_LangQuickMenu(g_PcConfig.cutsceneLetterbox ? "On" : "Off");
     case QO_X_PGXPSNOW:
         return Pc_LangQuickMenu(g_PcConfig.pgxpSnow ? "On" : "Off");
+    case QO_X_RTDENOISE:
+        return Pc_LangQuickMenu(g_PcConfig.rtDenoise ? "On" : "Off");
+    case QO_X_VOLFOG:
+        return Pc_LangQuickMenu(g_PcConfig.volFog ? "On" : "Off");
+    /* Marked "(off)" while the fog is off, like Dream Blur Strength. */
+    case QO_X_VOLFOGDENS:
+        snprintf(buf, bufsz, "%d%%%s%s", (int)(g_PcConfig.volFogDensity * 100.0f + 0.5f),
+                 g_PcConfig.volFog ? "" : "  ", g_PcConfig.volFog ? "" : Pc_LangQuick("(off)"));
+        return buf;
     /* One row, two settings: first person and the third-person cameras each
      * keep their own, and the row edits the one for the camera in use. */
     case QO_X_PRESET: {
@@ -1509,7 +1619,32 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
         Sd_PlaySfx(Sfx_MenuMove, 0, 64);
         break;
     }
+    case QO_X_VOLFOG:
+        g_PcConfig.volFog = !g_PcConfig.volFog;
+        PcConfig_SaveKeyValue("vol_fog", g_PcConfig.volFog ? "1" : "0");
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    case QO_X_VOLFOGDENS: {
+        char  b[16];
+        float v = g_PcConfig.volFogDensity + (float)dir * 0.1f;
+
+        v = (float)(int)(v * 10.0f + 0.5f) / 10.0f;
+        g_PcConfig.volFogDensity = (v < 0.1f) ? 0.1f : ((v > 3.0f) ? 3.0f : v);
+        snprintf(b, sizeof(b), "%.2f", g_PcConfig.volFogDensity);
+        PcConfig_SaveKeyValue("vol_fog_density", b);
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    }
+    case QO_X_RTDENOISE:
+        g_PcConfig.rtDenoise = !g_PcConfig.rtDenoise;
+        PcConfig_SaveKeyValue("rt_denoise", g_PcConfig.rtDenoise ? "1" : "0");
+        Pc_Rt_ApplyConfig();
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
     /* Pc_CrosshairDraw reads it each frame, so it applies live. */
+    case QO_X_LETTERBOX:
+        PcConfig_LetterboxToggle();
+        break;
     case QO_X_CROSSHAIRMELEE:
         g_PcConfig.crosshairHideMelee = !g_PcConfig.crosshairHideMelee;
         PcConfig_SaveKeyValue("crosshair_hide_melee", g_PcConfig.crosshairHideMelee ? "1" : "0");
@@ -1665,6 +1800,7 @@ void Pc_Options_ResetToDefaults(void)
          * not a table row; Pc_ControlStyleSet swaps the binds and saves it. */
         g_PcConfig.controlStyle = d->controlStyle;
         Pc_ControlStyleSet(d->controlStyle);
+        Pc_Rt_ApplyConfig();
         /* Character Select's choices are settings too. */
         {
             extern void Pc_CharaSelect_ResetAll(void);

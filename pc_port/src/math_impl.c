@@ -16,27 +16,47 @@
 #endif
 
 /*
- * Math_Sin - Compute sine in Q19.12 fixed-point
+ * Math_Sin / Math_Cos - the game's sine table: (angle & 4095) indexes a table
+ * of s16 values, cosine reading it a quarter turn on.
  *
- * angle: Q19.12, where 4096 = full rotation (360 degrees)
- * returns: Q19.12, where 4096 = 1.0
+ * Every entry of the retail table is sin rounded to nearest, which was read
+ * from the running game and compared entry by entry (all 5120 match). The
+ * truncating sin() these used before was one low in half of them, and that
+ * was enough to change the game's arithmetic: Harry's per-frame speed
+ * (re-derived through SquareRoot0 from sin/cos) dropped a table step on some
+ * headings, so he ran ~0.5% slow there and the attract demos drifted off the
+ * recorded path.
  */
-q19_12 Math_Sin(q19_12 angle)
+static s16 s_SinTable[4096 + 1024];
+static int s_SinTableReady;
+
+static void Math_SinTableBuild(void)
 {
-    double rad = ((double)angle / 4096.0) * 2.0 * M_PI;
-    return (q19_12)(sin(rad) * 4096.0);
+    int i;
+
+    for (i = 0; i < 4096 + 1024; i++)
+    {
+        s_SinTable[i] = (s16)floor(sin(((double)i / 4096.0) * 2.0 * M_PI) * 4096.0 + 0.5);
+    }
+    s_SinTableReady = 1;
 }
 
-/*
- * Math_Cos - Compute cosine in Q19.12 fixed-point
- *
- * angle: Q19.12, where 4096 = full rotation (360 degrees)
- * returns: Q19.12, where 4096 = 1.0
- */
+q19_12 Math_Sin(q19_12 angle)
+{
+    if (!s_SinTableReady)
+    {
+        Math_SinTableBuild();
+    }
+    return s_SinTable[angle & 0xFFF];
+}
+
 q19_12 Math_Cos(q19_12 angle)
 {
-    double rad = ((double)angle / 4096.0) * 2.0 * M_PI;
-    return (q19_12)(cos(rad) * 4096.0);
+    if (!s_SinTableReady)
+    {
+        Math_SinTableBuild();
+    }
+    return s_SinTable[(angle & 0xFFF) + 1024];
 }
 
 /*
@@ -44,144 +64,211 @@ q19_12 Math_Cos(q19_12 angle)
  *
  * Takes a Q19.12 value and returns its square root in Q19.12.
  */
+/* The Psy-Q routine, as the retail code runs it: the GTE's leading-zero count
+ * picks a 64..255 index into the same 192-entry table SquareRoot0 uses
+ * (PsyCross SQRT, identical to the retail table), and a shift of
+ * (19 - evenZeros) / 2 rescales it. A floating sqrt() differed by a few units,
+ * which the Air Screamer's flight math (13 calls) turned into a different
+ * path through the air. Callers pass squared lengths, never negatives. */
 s32 SquareRoot12(s32 val)
 {
-    if (val <= 0) return 0;
-    return (s32)(sqrt((double)val) * 64.0);  /* sqrt(Q12) = sqrt(val/4096)*4096 = sqrt(val)*64 */
+    extern short SQRT[];
+    u32 a = (u32)val;
+    s32 zeros;
+    s32 idx;
+    s32 shift;
+    s32 tab;
+
+    if (a == 0)
+    {
+        return 0;
+    }
+    zeros = __builtin_clz(a) & ~1;
+    idx   = (zeros >= 24) ? (s32)(a << (zeros - 24)) : (s32)(a >> (24 - zeros));
+    tab   = SQRT[idx - 64];
+    shift = (19 - zeros) >> 1;
+    return (shift >= 0) ? (tab << shift) : (s32)((u32)tab >> -shift);
 }
 
 /* SquareRoot0 is provided by PsyCross (libgte) */
 
 /*
- * Math_RotMatrixZxyNeg - Build rotation matrix from ZXY Euler angles (negated)
+ * Rotation matrices, as the retail code builds them.
+ *
+ * These were floating-point stand-ins (truncated double sin/cos products).
+ * The retail routines build each element from the sine table with exact
+ * 32x32->64 products shifted right 12, and use product-to-sum identities
+ * (halved, rounding toward zero) for the mixed terms, so the two differed by a
+ * unit here and there. That was enough to move Harry's weapon a sub-unit in a
+ * swing and turn an attract-demo hit into a miss. Each builder below follows
+ * the decoded retail routine: which helper it calls, the argument order it
+ * passes (and whether negated), and which result goes to which element.
+ * Math_RotMatrixZ rotates the matrix it is given (rows 0 and 1), as retail
+ * does; it does not build a fresh one.
  */
-void Math_RotMatrixZxyNeg(SVECTOR* rot, MATRIX* mat)
+static s32 RotMul12(s32 a, s32 b)
 {
-    double rx = ((double)rot->vx / 4096.0) * 2.0 * M_PI;
-    double ry = ((double)rot->vy / 4096.0) * 2.0 * M_PI;
-    double rz = ((double)rot->vz / 4096.0) * 2.0 * M_PI;
-
-    double sx = sin(rx), cx = cos(rx);
-    double sy = sin(ry), cy = cos(ry);
-    double sz = sin(rz), cz = cos(rz);
-
-    /* R = Ry * Rx * Rz. Verified element-for-element against real PSX (USA)
-     * vcWork.cam_mat at the opening street: e.g. m[1][2] = -sx is POSITIVE
-     * (+1562 hw) for a downward-pitched -Z-facing cam.
-     *
-     * The previous PC form negated all three angles AND used the transposed
-     * layout. That produced m[1][2] = sy*sz + cy*sx*cz, which entangles pitch
-     * with yaw: it matches Ry*Rx*Rz only when cos(yaw)=1, and FLIPS the pitch
-     * sign when cos(yaw)=-1 (facing -Z). Result: every -Z-facing road/chase
-     * camera pitched up into the sky instead of down at Harry, while models
-     * (which sit at pitch ~0, where the entangled term vanishes) looked fine.
-     * This is the matrix vwMatrixToAngleYXZ inverts, so angle->matrix->angle
-     * now round-trips identically, matching the PSX camera pipeline. */
-    mat->m[0][0] = (short)(( cy*cz + sy*sx*sz) * 4096.0);
-    mat->m[0][1] = (short)((-cy*sz + sy*sx*cz) * 4096.0);
-    mat->m[0][2] = (short)(( sy*cx) * 4096.0);
-
-    mat->m[1][0] = (short)(( cx*sz) * 4096.0);
-    mat->m[1][1] = (short)(( cx*cz) * 4096.0);
-    mat->m[1][2] = (short)((-sx) * 4096.0);
-
-    mat->m[2][0] = (short)((-sy*cz + cy*sx*sz) * 4096.0);
-    mat->m[2][1] = (short)(( sy*sz + cy*sx*cz) * 4096.0);
-    mat->m[2][2] = (short)(( cy*cx) * 4096.0);
+    return (s32)(((s64)a * b) >> 12);
 }
 
-/*
- * Math_RotMatrixZxyNegGte - Same as above but may also set GTE rotation matrix
- * For PC, same implementation as Math_RotMatrixZxyNeg.
- */
-void Math_RotMatrixZxyNegGte(SVECTOR* rot, MATRIX* mat)
+static s32 RotHalf(s32 v)
 {
-    Math_RotMatrixZxyNeg(rot, mat);
+    return v / 2; /* rounds toward zero, as `(v + (v >> 31 & 1)) >> 1` */
 }
 
-/*
- * Math_RotMatrixXyz - Build rotation matrix from XYZ Euler angles
- */
-void Math_RotMatrixXyz(SVECTOR* rot, MATRIX* mat)
+/* Shared helper A (retail 0x80096AA4): t0..t4. */
+static void RotHelperA(s32 z, s32 x, s32 y, s32 t[5])
 {
-    double rx = ((double)rot->vx / 4096.0) * 2.0 * M_PI;
-    double ry = ((double)rot->vy / 4096.0) * 2.0 * M_PI;
-    double rz = ((double)rot->vz / 4096.0) * 2.0 * M_PI;
+    s32 sx = Math_Sin(x);
+    s32 a  = RotMul12(Math_Sin(z + y), sx + 4096);
+    s32 b  = RotMul12(Math_Cos(z + y), sx + 4096);
+    s32 c  = RotMul12(-Math_Cos(z - y), sx - 4096);
+    s32 d  = RotMul12(Math_Sin(z - y), sx - 4096);
 
-    double sx = sin(rx), cx = cos(rx);
-    double sy = sin(ry), cy = cos(ry);
-    double sz = sin(rz), cz = cos(rz);
-
-    /* XYZ rotation order: Rz * Ry * Rx */
-    mat->m[0][0] = (short)(( cy*cz) * 4096.0);
-    mat->m[0][1] = (short)((-cy*sz) * 4096.0);
-    mat->m[0][2] = (short)(( sy) * 4096.0);
-
-    mat->m[1][0] = (short)(( sx*sy*cz + cx*sz) * 4096.0);
-    mat->m[1][1] = (short)((-sx*sy*sz + cx*cz) * 4096.0);
-    mat->m[1][2] = (short)((-sx*cy) * 4096.0);
-
-    mat->m[2][0] = (short)((-cx*sy*cz + sx*sz) * 4096.0);
-    mat->m[2][1] = (short)(( cx*sy*sz + sx*cz) * 4096.0);
-    mat->m[2][2] = (short)(( cx*cy) * 4096.0);
+    t[0] = sx;
+    t[1] = RotHalf(a + d);
+    t[2] = RotHalf(c + b);
+    t[3] = RotHalf(c - b);
+    t[4] = RotHalf(a - d);
 }
 
-/*
- * Math_RotMatrixZxy - Build rotation matrix from ZXY Euler angles
- */
+/* Shared helper B (retail 0x80096BA0): t0..t3. */
+static void RotHelperB(s32 z, s32 x, s32 y, s32 t[4])
+{
+    s32 cx = Math_Cos(x);
+
+    t[0] = RotMul12(Math_Cos(y), cx);
+    t[1] = RotMul12(-Math_Sin(y), cx);
+    t[2] = RotMul12(-Math_Sin(z), cx);
+    t[3] = RotMul12(Math_Cos(z), cx);
+}
+
+/* GTE helper (retail 0x80096D2C): t0..t8. GPL (sf=1) gives
+ * base + ((v * IR0) >> 12), GPF (sf=1) gives (v * IR0) >> 12; no value here
+ * comes near IR saturation. */
+static void RotHelperGte(s32 z, s32 x, s32 y, s32 t[9])
+{
+    s32 sx  = Math_Sin(x);
+    s32 cx  = Math_Cos(x);
+    s32 a0  = RotMul12(Math_Sin(z + y), sx + 4096);
+    s32 sm  = Math_Sin(z - y);
+    s32 cm  = Math_Cos(z - y);
+    s32 cp  = Math_Cos(z + y);
+    s32 ir1 = -sm + RotMul12(sm, sx);
+    s32 ir2 = cm + RotMul12(-cm, sx);
+    s32 ir3 = cp + RotMul12(cp, sx);
+
+    t[0] = RotHalf(a0 + ir1);
+    t[3] = RotHalf(a0 - ir1);
+    t[1] = RotHalf(ir2 + ir3);
+    t[2] = RotHalf(ir2 - ir3);
+    t[4] = RotMul12(cx, Math_Cos(y));
+    t[5] = RotMul12(-Math_Sin(y), cx);
+    t[6] = RotMul12(-Math_Sin(z), cx);
+    t[7] = RotMul12(Math_Cos(z), cx);
+    t[8] = sx;
+}
+
 void Math_RotMatrixZxy(SVECTOR* rot, MATRIX* mat)
 {
-    double rx = ((double)rot->vx / 4096.0) * 2.0 * M_PI;
-    double ry = ((double)rot->vy / 4096.0) * 2.0 * M_PI;
-    double rz = ((double)rot->vz / 4096.0) * 2.0 * M_PI;
+    s32 a[5], b[4];
 
-    double sx = sin(rx), cx = cos(rx);
-    double sy = sin(ry), cy = cos(ry);
-    double sz = sin(rz), cz = cos(rz);
-
-    /* ZXY rotation order: Ry * Rx * Rz */
-    mat->m[0][0] = (short)(( cy*cz + sy*sx*sz) * 4096.0);
-    mat->m[0][1] = (short)(( cx*sz) * 4096.0);
-    mat->m[0][2] = (short)((-sy*cz + cy*sx*sz) * 4096.0);
-
-    mat->m[1][0] = (short)((-cy*sz + sy*sx*cz) * 4096.0);
-    mat->m[1][1] = (short)(( cx*cz) * 4096.0);
-    mat->m[1][2] = (short)(( sy*sz + cy*sx*cz) * 4096.0);
-
-    mat->m[2][0] = (short)(( sy*cx) * 4096.0);
-    mat->m[2][1] = (short)((-sx) * 4096.0);
-    mat->m[2][2] = (short)(( cy*cx) * 4096.0);
+    RotHelperA(rot->vz, rot->vx, rot->vy, a);
+    mat->m[2][1] = (s16)a[0];
+    mat->m[0][2] = (s16)a[1];
+    mat->m[0][0] = (s16)a[2];
+    mat->m[1][2] = (s16)a[3];
+    mat->m[1][0] = (s16)a[4];
+    RotHelperB(rot->vz, rot->vx, rot->vy, b);
+    mat->m[2][2] = (s16)b[0];
+    mat->m[2][0] = (s16)b[1];
+    mat->m[0][1] = (s16)b[2];
+    mat->m[1][1] = (s16)b[3];
 }
 
-/*
- * Math_RotMatrixXyxGte - Build rotation matrix from XYX Euler angles (GTE variant)
- * For PC, just builds the matrix without GTE hardware interaction.
- */
+void Math_RotMatrixZxyNeg(SVECTOR* rot, MATRIX* mat)
+{
+    s32 a[5], b[4];
+
+    RotHelperA(-rot->vz, -rot->vx, -rot->vy, a);
+    mat->m[1][2] = (s16)a[0];
+    mat->m[2][0] = (s16)a[1];
+    mat->m[0][0] = (s16)a[2];
+    mat->m[2][1] = (s16)a[3];
+    mat->m[0][1] = (s16)a[4];
+    RotHelperB(-rot->vz, -rot->vx, -rot->vy, b);
+    mat->m[2][2] = (s16)b[0];
+    mat->m[0][2] = (s16)b[1];
+    mat->m[1][0] = (s16)b[2];
+    mat->m[1][1] = (s16)b[3];
+}
+
+void Math_RotMatrixZxyNegGte(SVECTOR* rot, MATRIX* mat)
+{
+    s32 t[9];
+
+    RotHelperGte(-rot->vz, -rot->vx, -rot->vy, t);
+    mat->m[2][0] = (s16)t[0];
+    mat->m[0][0] = (s16)t[1];
+    mat->m[2][1] = (s16)t[2];
+    mat->m[0][1] = (s16)t[3];
+    mat->m[2][2] = (s16)t[4];
+    mat->m[0][2] = (s16)t[5];
+    mat->m[1][0] = (s16)t[6];
+    mat->m[1][1] = (s16)t[7];
+    mat->m[1][2] = (s16)t[8];
+}
+
+void Math_RotMatrixXyz(SVECTOR* rot, MATRIX* mat)
+{
+    s32 a[5], b[4];
+
+    RotHelperA(rot->vx, rot->vy, rot->vz, a);
+    mat->m[0][2] = (s16)a[0];
+    mat->m[1][0] = (s16)a[1];
+    mat->m[1][1] = (s16)a[2];
+    mat->m[2][0] = (s16)a[3];
+    mat->m[2][1] = (s16)a[4];
+    RotHelperB(rot->vx, rot->vy, rot->vz, b);
+    mat->m[0][0] = (s16)b[0];
+    mat->m[0][1] = (s16)b[1];
+    mat->m[1][2] = (s16)b[2];
+    mat->m[2][2] = (s16)b[3];
+}
+
 void Math_RotMatrixXyxGte(SVECTOR* rot, MATRIX* mat)
 {
-    Math_RotMatrixXyz(rot, mat);
+    s32 t[9];
+
+    RotHelperGte(rot->vx, rot->vy, rot->vz, t);
+    mat->m[1][0] = (s16)t[0];
+    mat->m[1][1] = (s16)t[1];
+    mat->m[2][0] = (s16)t[2];
+    mat->m[2][1] = (s16)t[3];
+    mat->m[0][0] = (s16)t[4];
+    mat->m[0][1] = (s16)t[5];
+    mat->m[1][2] = (s16)t[6];
+    mat->m[2][2] = (s16)t[7];
+    mat->m[0][2] = (s16)t[8];
 }
 
-/*
- * Math_RotMatrixZ - Build rotation matrix for Z-axis rotation only
- */
 MATRIX* Math_RotMatrixZ(s32 angle, MATRIX* mat)
 {
-    double rad = ((double)angle / 4096.0) * 2.0 * M_PI;
-    double s = sin(rad), c = cos(rad);
+    s32 s = Math_Sin(angle);
+    s32 c = Math_Cos(angle);
+    s32 k;
+    s32 r0[3], r1[3];
 
-    mat->m[0][0] = (short)( c * 4096.0);
-    mat->m[0][1] = (short)(-s * 4096.0);
-    mat->m[0][2] = 0;
-
-    mat->m[1][0] = (short)( s * 4096.0);
-    mat->m[1][1] = (short)( c * 4096.0);
-    mat->m[1][2] = 0;
-
-    mat->m[2][0] = 0;
-    mat->m[2][1] = 0;
-    mat->m[2][2] = 4096;
-
+    for (k = 0; k < 3; k++)
+    {
+        r0[k] = mat->m[0][k];
+        r1[k] = mat->m[1][k];
+    }
+    for (k = 0; k < 3; k++)
+    {
+        mat->m[0][k] = (s16)(RotMul12(c, r0[k]) - RotMul12(s, r1[k]));
+        mat->m[1][k] = (s16)(RotMul12(s, r0[k]) + RotMul12(c, r1[k]));
+    }
     return mat;
 }
 

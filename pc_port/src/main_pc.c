@@ -23,6 +23,7 @@
 #include "psx_memory.h"
 #include "miniz.h"          /* mz_crc32: distinguish Japanese retail revisions */
 #include "pc_config.h"
+#include "pc_rt.h"
 #include "hires_override.h" /* HiresOverride_ClampBudgetToVram */
 #include "pc_audio_config.h"
 #include "pc_discord.h"
@@ -706,7 +707,7 @@ static void PrintBanner(void)
 {
     printf("==============================================\n");
     printf("  Silent Hill - PC Port\n");
-    printf("  https://github.com/SlickAmogus/silent-hill-decomp/\n");
+    printf("  https://github.com/SlickAmogus/sh1pc/\n");
     printf("  Based on the Silent Hill Decompilation\n");
     printf("==============================================\n");
     printf("\n");
@@ -1627,7 +1628,7 @@ int main(int argc, char* argv[])
          * starts, which can take several seconds the first time after an
          * update. Better here, under a message, than as a freeze on the first
          * frame of play. Nothing happens for a player with both settings off. */
-        if (g_PcConfig.rtShadows || g_PcConfig.rtReflections || g_PcConfig.rtAo)
+        if (Pc_Rt_AnyOn())
         {
             extern void DbgOverlay_BootMessage(const char* line);
             if (g_grActiveBackend == PSYX_BACKEND_GL)
@@ -1639,6 +1640,11 @@ int main(int argc, char* argv[])
         {
             extern void Pc_Rt_MaterialsLoad(void);
             Pc_Rt_MaterialsLoad();
+        }
+        if (g_PcConfig.volFog)
+        {
+            extern void PsyX_VolFog_WarmUp(void);
+            PsyX_VolFog_WarmUp();
         }
         g_PsyX_FlashlightIntensityFps = g_PcConfig.flashlightIntensityFps;
         g_PsyX_FlashlightSizeFps      = g_PcConfig.flashlightSizeFps;

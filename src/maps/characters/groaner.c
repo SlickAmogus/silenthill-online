@@ -1326,6 +1326,9 @@ void sharedFunc_800E5EC4_2_s00(s_SubCharacter* groaner, s_AnmHeader* anmHdr, GsC
     groanerProps.targetHeadingAngle = groaner->rotation.vy;
 }
 
+#ifdef SH_PC_PORT
+#include "groaner_rodata_layout.h"
+#else
 extern s_Keyframe sharedData_800EEE54_2_s00[];
 extern s_Keyframe sharedData_800EF0AC_2_s00[];
 extern s_Keyframe sharedData_800EF19C_2_s00;
@@ -1347,6 +1350,7 @@ extern s_Keyframe sharedData_800F00EC_2_s00[];
 extern s_Keyframe sharedData_800F0268_2_s00[];
 extern s_Keyframe sharedData_800F03A8_2_s00[];
 extern s_Keyframe sharedData_800F04C0_2_s00[];
+#endif
 
 #define CopyData(arg0, data)                  \
 {                                             \

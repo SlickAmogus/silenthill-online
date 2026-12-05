@@ -1196,6 +1196,9 @@ void sharedFunc_800D17BC_1_s00(s_SubCharacter* larvalStalker)
     arg0->collision.cylinder.field_2 = __temp;          \
 }
 
+#ifdef SH_PC_PORT
+#include "larval_stalker_rodata_layout.h"
+#else
 extern s_Keyframe sharedData_800DA928_1_s00[];
 extern s_Keyframe sharedData_800DA93C_1_s00;
 extern s_Keyframe sharedData_800DA950_1_s00;
@@ -1213,6 +1216,7 @@ extern s_Keyframe sharedData_800DB008_1_s00;
 extern s_Keyframe sharedData_800DB01C_1_s00;
 
 extern s_Keyframe sharedData_800DB030_1_s00;
+#endif
 
 void sharedFunc_800D1DBC_1_s00(s_SubCharacter* larvalStalker)
 {

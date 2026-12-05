@@ -1883,20 +1883,7 @@ void func_800DB4CC(s_SubCharacter* monsterCybil, s_Model* modelUpper, GsCOORDINA
                 monsterCybilProps.field_11A -= delta;
             }
 
-#ifdef SH_PC_PORT
-            /* COMPOSE the gun elevation onto the arm's animated pose, don't
-             * OVERWRITE it. Math_RotMatrixZ replaces bone 8's whole local
-             * rotation with a pure Z-rotation; on PSX the upper arm's animated
-             * local rotation is ~identity so overwrite == compose, but on our
-             * reformatted anim data the upper arm CARRIES the gun-forward pose,
-             * so overwriting reverts it toward bind and the gun points in a wrong
-             * (diagonal) direction. func_80044F14 builds the identical Z matrix
-             * but MulMatrix-composes it — same fix as the player's aim
-             * (player_control.c HarryBone_*UpperArm). */
-            func_80044F14(&boneCoords[8], monsterCybilProps.field_11A - Q12_ANGLE(90.0f), Q12_ANGLE(0.0f), Q12_ANGLE(0.0f));
-#else
             Math_RotMatrixZ(monsterCybilProps.field_11A - Q12_ANGLE(90.0f), &boneCoords[8].coord);
-#endif
             break;
 
         case 2:
@@ -1913,20 +1900,7 @@ void func_800DB4CC(s_SubCharacter* monsterCybil, s_Model* modelUpper, GsCOORDINA
                 monsterCybilProps.field_11A = angle;
             }
 
-#ifdef SH_PC_PORT
-            /* COMPOSE the gun elevation onto the arm's animated pose, don't
-             * OVERWRITE it. Math_RotMatrixZ replaces bone 8's whole local
-             * rotation with a pure Z-rotation; on PSX the upper arm's animated
-             * local rotation is ~identity so overwrite == compose, but on our
-             * reformatted anim data the upper arm CARRIES the gun-forward pose,
-             * so overwriting reverts it toward bind and the gun points in a wrong
-             * (diagonal) direction. func_80044F14 builds the identical Z matrix
-             * but MulMatrix-composes it — same fix as the player's aim
-             * (player_control.c HarryBone_*UpperArm). */
-            func_80044F14(&boneCoords[8], monsterCybilProps.field_11A - Q12_ANGLE(90.0f), Q12_ANGLE(0.0f), Q12_ANGLE(0.0f));
-#else
             Math_RotMatrixZ(monsterCybilProps.field_11A - Q12_ANGLE(90.0f), &boneCoords[8].coord);
-#endif
             break;
 
         case 6:

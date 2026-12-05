@@ -11,7 +11,9 @@ extern "C" {
  * are named as the same file would be under gamedata/load ("BG/HP1F012/
  * 0_160_47_255.png"), so a loose file of that name replaces one. */
 
-enum { PC_BUILTIN_HIRES_OFF = 0, PC_BUILTIN_HIRES_BEFORE_PACK = 1, PC_BUILTIN_HIRES_AFTER_PACK = 2 };
+/* On, they come before any texture pack: they are made with the port's own
+ * material maps (reflections, relief), which a pack's plain upscale lacks. */
+enum { PC_BUILTIN_HIRES_OFF = 0, PC_BUILTIN_HIRES_ON = 1 };
 
 /* What applies now: the config value, or what the simple-mode preset says
  * (off on Original). Cached; PcBuiltinHires_ModeRefresh re-reads it. */

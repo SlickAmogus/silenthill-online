@@ -257,12 +257,12 @@ void sharedFunc_800D3308_0_s00(s_SubCharacter* stalker)
 
             if (stalkerProps.flags & StalkerFlag_6)
             {
-                mag          = Math_Vector2MagCalc(stalker->damage.position.vx, stalker->damage.position.vz);
+                mag          = Math_Vector2MagCalcSafeQ6(stalker->damage.position.vx, stalker->damage.position.vz);
                 stalker->moveSpeed = (mag << 12) / 0xC000;
             }
             else
             {
-                mag          = Math_Vector2MagCalc(stalker->damage.position.vx, stalker->damage.position.vz);
+                mag          = Math_Vector2MagCalcSafeQ6(stalker->damage.position.vx, stalker->damage.position.vz);
                 stalker->moveSpeed = (mag << 12) / Q12(1.5f);
             }
 
@@ -2355,6 +2355,18 @@ void sharedFunc_800D6970_0_s00(s_SubCharacter* stalker, s_AnmHeader* animHdr, Gs
 }
 
 // TODO: Size of arrays may be incorrect. One big array doesn't match.
+#ifdef SH_PC_PORT
+/* The real tables, one contiguous block per map (see the .inc). Before their
+ * first use because each name is a #define into that block. Two school maps
+ * carry other values (taller bodies, other offsets) and take their own. */
+#if defined(MAP1_S01)
+#include "stalker_rodata_map1_s01.inc"
+#elif defined(MAP1_S03)
+#include "stalker_rodata_map1_s03.inc"
+#else
+#include "stalker_rodata.inc"
+#endif
+#else
 extern s_Keyframe sharedData_800DDBA8_0_s00;
 extern s_Keyframe sharedData_800DDBBC_0_s00[9];
 extern s_Keyframe sharedData_800DDC70_0_s00[7];
@@ -2380,6 +2392,7 @@ extern s_Keyframe sharedData_800DEE04_0_s00[3];
 extern s_Keyframe sharedData_800DEE40_0_s00[2];
 extern s_Keyframe sharedData_800DEE68_0_s00[9];
 extern s_Keyframe sharedData_800DEF1C_0_s00[30];
+#endif
 
 #define CopyData(arg0, data)                  \
 {                                             \
@@ -2929,11 +2942,3 @@ void sharedFunc_800D7E04_0_s00(s_SubCharacter* stalker, s32 sfxId)
 
 #undef stalkerProps
 
-#ifdef SH_PC_PORT
-/* Real collision-keyframe data for the stalker family (Stalker / GreyChild /
- * Mumbler). PSX resolved these sharedData_*_0_s00 symbols to the loaded map
- * overlay; the PC build had only zero-filled stubs in data_stubs.c, which gave
- * Collision_CharaCollisionSet all-zero collision/radius and collapsed the melee hit window so
- * short grey children could never be struck. Extracted from MAP0_S00.BIN. */
-#include "stalker_rodata.inc"
-#endif

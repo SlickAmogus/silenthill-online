@@ -8,6 +8,8 @@
 
 #include "bodyprog/bodyprog.h"
 
+#include <string.h>
+
 s_AnimInfo KAUFMANN_ANIM_INFOS[46];
 
 typedef struct {
@@ -83,4 +85,13 @@ void KaufmannAnimInfos_Init(void)
         KAUFMANN_ANIM_INFOS[i].startKeyframeIdx    = s->startKeyframeIdx;
         KAUFMANN_ANIM_INFOS[i].endKeyframeIdx      = s->endKeyframeIdx;
     }
+}
+
+/* map5_s02 carries its own copy of this table with anim 7 slower
+ * (Q12(8.0) instead of the seeds' map3_s00 Q12(12.0)). Re-applied on every
+ * map load. */
+void KaufmannAnimInfos_MapApply(const char* mapName)
+{
+    KAUFMANN_ANIM_INFOS[7].duration.constant =
+        (mapName != NULL && strcmp(mapName, "map5_s02") == 0) ? 32768 : s_seeds[7].durationConstantQ12;
 }

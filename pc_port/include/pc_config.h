@@ -16,7 +16,7 @@
  *   6: pad_reload / pad_quick_turn default NONE -> rightshoulder / leftshoulder,
  *      filled only where the slot was unbound. (4 and 5 live on the mobile
  *      branches; numbering is shared so a merge never reuses a step.) */
-#define PC_CONFIG_VERSION 9
+#define PC_CONFIG_VERSION 10
 
 /* Minimap size range, as a percentage of the built-in MM_SIZE. The top end is a
  * little larger than the stock panel; the bottom end is a bit over half of it. */
@@ -265,7 +265,7 @@ typedef struct {
                              * derive it the other way (pp+shadows = Modern + Shadows). */
     int perPixelFlashlight; /* DERIVED from flashlightMode (legacy key: per_pixel_flashlight). */
     int flashlightShadows;  /* DERIVED from flashlightMode (legacy key: flashlight_shadows). */
-    float fogStrength;          /* distance-fog density scale, 0..2; 1.1 = PSX-matched. Lower to see further (config key: fog_strength) */
+    float fogStrength;          /* distance-fog density scale, 0..2; 1.0 = the game's own. Lower to see further (config key: fog_strength) */
     float flashlightIntensity;  /* per-pixel flashlight cone brightness scale, 0..3 (config key: flashlight_intensity) */
     float flashlightSize;       /* per-pixel flashlight cone coverage multiplier, 0..3 (config key: flashlight_size) */
     float flashlightIntensityFps; /* per-pixel flashlight brightness in FPS mode, 0..3 (config key: flashlight_intensity_fps) */
@@ -329,6 +329,9 @@ typedef struct {
     int minimap;             /* minimap overlay: 0 = off, 1 = square, 2 = circle (config key: minimap); default 0 */
     int anisoLevel;          /* max anisotropic taps, 1..16 (config key: aniso_level); default 8 */
     int shadowMapSize;       /* flashlight shadow-map resolution, 256..8192 (config key: shadow_resolution); default 1024 */
+    int volFog;              /* 1 = volumetric fog: a moving fog layer near the camera that characters push aside and the flashlight lights (config key: vol_fog); default 0, on in the High presets and up. Native OpenGL only */
+    float volFogDensity;     /* how thick that fog is, 0.1..3 (config key: vol_fog_density); default 1 */
+    int rayTracing;          /* 1 = ray tracing on: the rt_* effects below apply only under it (config key: ray_tracing); default 0. A config with an effect on and no such key is read as on */
     int rtShadows;           /* 1 = ray-traced flashlight shadows in place of the shadow map, where the renderer and GPU can (config key: rt_shadows); default 0 */
     int rtReflections;       /* 1 = ray-traced reflections on the surfaces gamedata/rt_materials.txt names (config key: rt_reflections); default 0 */
     int rtAo;                /* 1 = ray-traced ambient occlusion (config key: rt_ao); default 0 */
@@ -721,6 +724,10 @@ typedef struct {
      * camera; guns keep it. (config key: crosshair_hide_melee) */
     int crosshairHideMelee;
 
+    /* 0 = cutscenes play without the black bars at the top and bottom; the
+     * scene runs exactly as with them. (config key: cutscene_letterbox) */
+    int cutsceneLetterbox;
+
     /* Reloading a gun. 0 = only the reload button reloads (a touchscreen,
      * which has no reload button, still reloads after a dry fire); 1 = a dry
      * fire on an empty clip reloads, with the animation, in every camera (the
@@ -795,6 +802,8 @@ void PcConfig_SaveMapName(const char* mapName);
 extern int g_PcConfigReadOnly;
 
 void PcConfig_SaveKeyValue(const char* key, const char* value);
+/* cutscene_letterbox on/off, saved (quick menu and the console's letterbox). */
+void PcConfig_LetterboxToggle(void);
 
 /* 1 once `minimap` has been read from config.cfg or saved to it: the player
  * has chosen, and Off means off even in a co-op game (pc_minimap.c). */

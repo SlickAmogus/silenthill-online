@@ -212,9 +212,7 @@ static const s_MenuTranslation s_MenuTr[] = {
      * x=64 — kept at or under "Texture_Filter", the widest English row there. */
     { "Bullet_Decals",     { "Kugell\xF6" "cher",  "Impacts_balles",      "Marcas_de_bala",     "Fori_proiett."  } },
     { "HD_Font",           { "HD-Schrift",         "Police_HD",           "Fuente_HD",          "Font_HD"        } },
-    { "HiRes_Textures",    { "HiRes-Texturen",     "Textures_HiRes",      "Texturas_HiRes",     "Texture_HiRes"  } },
-    { "Before_Pack",       { "Vor_Paket",          "Avant_pack",          "Antes_pack",         "Prima_pack"     } },
-    { "After_Pack",        { "Nach_Paket",         "Apr\xE8s_pack",   "Tras_pack",          "Dopo_pack"      } },
+    { "Builtin_Materials", { "Eigene_Materialien", "Mat\xE9riaux_int\xE9gr\xE9s", "Materiales_propios", "Materiali_integrati" } },
     { "Config_Mode",       { "Einstellungen",      "R\xE9glages",     "Ajustes",            "Impostazioni"   } },
     { "Simple",            { "Einfach",            NULL,                  NULL,                 "Semplice"       } },
     { "Advanced",          { "Erweitert",          "Avanc\xE9",       "Avanzado",           "Avanzato"       } },

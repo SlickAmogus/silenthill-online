@@ -3131,7 +3131,6 @@ typedef struct {
     char           state; /* 0 not loaded yet, 1 loaded, 2 unreadable */
     char           builtin; /* from the port's own set, not gamedata/load */
     signed char    row;     /* "x0_y0_x1_y1.pNN.png": for polygons of palette row NN only; -1 any row */
-    unsigned short packKnown, packCovers; /* per palette row: asked / a pack replaces it */
 } Piece;
 typedef struct {
     char  dir[112];
@@ -3344,18 +3343,6 @@ unsigned int HiresOverride_PieceLookup(int setIdx, int u0, int v0, int u1, int v
 
             if (mode == PC_BUILTIN_HIRES_OFF || g_slotLoose[slotId])
                 continue;
-            if (mode == PC_BUILTIN_HIRES_BEFORE_PACK)
-            {
-                /* Asked once per palette row: the answer hashes the texture. */
-                if (!(pc->packKnown & (1u << row)))
-                {
-                    pc->packKnown |= (unsigned short)(1u << row);
-                    if (TexPackLazy_PackCoversRect(slotId, row, pc->x0, pc->y0, pc->x1, pc->y1))
-                        pc->packCovers |= (unsigned short)(1u << row);
-                }
-                if (pc->packCovers & (1u << row))
-                    continue;
-            }
         }
         if (pc->state == 0)
         {

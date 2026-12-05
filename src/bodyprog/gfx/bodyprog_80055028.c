@@ -687,13 +687,13 @@ void Gfx_2dEffectsDraw(void) // 0x800550D0
             s_prevDim = dimOn;
         }
 
-        /* With ray-traced reflections on, the lamp's place and aim are set
-         * for the classic light too: a mirror shows the lamp whichever light
-         * is in use. */
+        /* With ray-traced reflections or the volumetric fog on, the lamp's
+         * place and aim are set for the classic light too: a mirror shows the
+         * lamp, and the fog the beam, whichever light is in use. */
         extern int g_PsyX_UseRtReflections;
         extern int g_PsyX_RtLampOn;
         int        lampOn = g_SysWork.field_2388.isFlashlightOn_15 && !Pc_ScriptOwnsShot() && roomLit &&
-                            (g_PsyX_UsePerPixelFlashlight || g_PsyX_UseRtReflections);
+                            (g_PsyX_UsePerPixelFlashlight || g_PsyX_UseRtReflections || g_PcConfig.volFog);
 
         g_PsyX_RtLampOn = lampOn;
         if (lampOn)
