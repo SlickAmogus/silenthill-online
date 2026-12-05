@@ -725,6 +725,9 @@ void Creeper_AnimUpdate(s_SubCharacter* creeper, s_AnmHeader* anmHdr, GsCOORDINA
     animInfo->playbackFunc(&creeper->model, anmHdr, boneCoords, animInfo);
 }
 
+#ifdef SH_PC_PORT
+#include "creeper_rodata_layout.h"
+#else
 extern s_Keyframe sharedData_800E0F78_1_s02[];
 extern s_Keyframe sharedData_800E0FC8_1_s02;
 extern s_Keyframe sharedData_800E0FDC_1_s02;
@@ -738,6 +741,7 @@ extern s_Keyframe sharedData_800E1180_1_s02;
 extern s_Keyframe sharedData_800E1194_1_s02;
 extern s_Keyframe sharedData_800E11A8_1_s02;
 extern s_Keyframe sharedData_800E11BC_1_s02;
+#endif
 
 void Creeper_CollisionUpdate(s_SubCharacter* creeper)
 {

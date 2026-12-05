@@ -2432,7 +2432,8 @@ q3_12 Collision_OffsetAlphaGet(s_CollisionState* state) // 0x8006CB90
          * edge paths, not this slope factor) -> treat as flat. 0.5 was too low: at
          * WALK speed the same fake rise lands ~0.5 and slipped through as a hard
          * slowdown (user A1/A2 floor-spots, not top-speed). Real slopes stay >0.85. */
-        if (g_PcSlopeAlphaFix && alpha < Q12(0.8f))
+        /* Not in an attract demo: it replays PSX input against PSX movement. */
+        if (g_PcSlopeAlphaFix && alpha < Q12(0.8f) && !(g_SysWork.sysFlags & SysFlag_DemoActive))
         {
             g_SlopeAlphaCapCount++;
             return Q12(1.0f);

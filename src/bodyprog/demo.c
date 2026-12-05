@@ -183,6 +183,15 @@ void Demo_GameRandSeedRestore(void) // 0x8008F370
 
 bool g_Demo_Play = false;
 
+#ifdef SH_PC_PORT
+/* A demo has to step at the PSX frame times it was recorded with, or it plays
+ * out differently. Frame generation fills the frames between those steps from
+ * the finished pictures, so the demo is shown at the display's rate without
+ * the game itself stepping any faster. On for the demo's length when the
+ * player has it off; it stands down by itself without PGXP. */
+static int s_Demo_FrameInterpForced = 0;
+#endif
+
 void Demo_Start(void) // 0x8008F398
 {
     g_Demo_Play         = true;
@@ -193,6 +202,18 @@ void Demo_Start(void) // 0x8008F398
 
     g_GameWork.field_5A8 = 1;
     g_GameWork.field_5AC = 1;
+
+#ifdef SH_PC_PORT
+    {
+        extern int g_PsyX_FrameInterp;
+
+        if (g_PsyX_FrameInterp == 0)
+        {
+            g_PsyX_FrameInterp       = 1;
+            s_Demo_FrameInterpForced = 1;
+        }
+    }
+#endif
 }
 
 void Demo_Stop(void) // 0x8008f3f0
@@ -202,6 +223,16 @@ void Demo_Stop(void) // 0x8008f3f0
 
     Demo_GameGlobalsRestore();
     Demo_GameRandSeedRestore();
+
+#ifdef SH_PC_PORT
+    if (s_Demo_FrameInterpForced)
+    {
+        extern int g_PsyX_FrameInterp;
+
+        g_PsyX_FrameInterp       = 0;
+        s_Demo_FrameInterpForced = 0;
+    }
+#endif
 }
 
 bool Gfx_ScreenFadeIn_IsInProgress(s32 arg0)

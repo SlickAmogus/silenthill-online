@@ -1316,6 +1316,9 @@ void sharedFunc_800D2844_5_s00(s_SubCharacter* scratcher, s_AnmHeader* anmHdr, G
 }
 
 // Likely internal to this func, can keep in .c instead of .h.
+#ifdef SH_PC_PORT
+#include "hanged_scratcher_rodata_layout.h"
+#else
 extern s_Keyframe sharedData_800D9500_5_s00[];
 extern s_Keyframe sharedData_800D9654_5_s00;
 extern s_Keyframe sharedData_800D9668_5_s00;
@@ -1334,6 +1337,7 @@ extern s_Keyframe sharedData_800D9AF0_5_s00;
 extern s_Keyframe sharedData_800D9B04_5_s00;
 extern s_Keyframe sharedData_800D9B18_5_s00;
 extern s_Keyframe sharedData_800D9B2C_5_s00[];
+#endif
 
 void HangedScratcher_CollisionUpdate(s_SubCharacter* scratcher)
 {

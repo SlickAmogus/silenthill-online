@@ -63,6 +63,13 @@ void GameBoot_InGameInit(void) // 0x80034FB8
 #ifdef SH_PC_PORT
 #define HARRY_CHECK(label) ;
     HARRY_CHECK("start");
+    {
+        extern void Pc_NpcSpawnCooldownReset(void);
+        extern void Pc_PlayerTurnTrackReset(void);
+
+        Pc_NpcSpawnCooldownReset();
+        Pc_PlayerTurnTrackReset();
+    }
 #endif
     vcInitCamera(&g_MapOverlayHdr, &g_SysWork.playerWork.player.position);
     vcSetCameraUseWarp(&g_SysWork.playerWork.player.position, g_SysWork.cameraAngleY);
