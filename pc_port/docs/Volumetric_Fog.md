@@ -1,5 +1,8 @@
 # Volumetric fog
 
+**Not in release builds yet.** The setting is held back while it is being
+finished; this page describes it for dev builds made with `-DSH_VOLFOG=ON`.
+
 An optional layer of fog near the camera, on top of the game's own fog. It
 drifts with a light wind, lies thickest as a knee-high mist over the floor,
 and is pushed aside by Harry and by every monster and character that walks

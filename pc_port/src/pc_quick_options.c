@@ -441,7 +441,7 @@ static const QoRowDef* qo_gfx1b_page(int* count)
     static QoRowDef s_rows[sizeof(s_pageGfx1b) / sizeof(s_pageGfx1b[0])];
     static int      s_lastShape = -1;
     const int       wv    = g_PcConfig.fogStrength < 1.0f;
-    const int       vf    = PsyX_VolFog_Supported();
+    const int       vf    = SH_VOLFOG && PsyX_VolFog_Supported();
     const int       shape = wv | (vf << 1);
     int             i, n = 0;
 

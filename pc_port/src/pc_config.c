@@ -1777,7 +1777,7 @@ else if (strcmp(key, "enable_plugins") == 0)
         }
         else if (strcmp(key, "vol_fog") == 0)
         {
-            g_PcConfig.volFog = atoi(value) ? 1 : 0;
+            g_PcConfig.volFog = (SH_VOLFOG && atoi(value)) ? 1 : 0;
         }
         else if (strcmp(key, "vol_fog_density") == 0)
         {
@@ -2336,7 +2336,7 @@ static void PcConfig_SimplePresetValues(int p, SimplePreset* v)
     v->charaPp = (p >= PC_SIMPLE_NORMAL);
     v->hero    = (p >= PC_SIMPLE_HIGH) ? 2 : -1;
     /* Volumetric fog from High up. */
-    v->volFog  = (p >= PC_SIMPLE_HIGH);
+    v->volFog  = SH_VOLFOG && (p >= PC_SIMPLE_HIGH);
 
     /* The whole map loaded up front: every preset where there is the memory
      * for it; on a phone or in a browser only from Normal up. */
