@@ -591,7 +591,7 @@ static const QoRowDef* qo_page0_rows(int* count)
     /* bit 0: World Visibility shows (fog below 1.0); bit 1: PGXP Affects Snow shows (PGXP on);
      * bit 2: the volumetric fog rows show (renderer supports it). */
     int             show = (g_PcConfig.fogStrength < 1.0f ? 1 : 0) | (g_PsxUsePgxp ? 2 : 0) |
-                           (PsyX_VolFog_Supported() ? 4 : 0);
+                           (SH_VOLFOG && PsyX_VolFog_Supported() ? 4 : 0);
     static int      s_builtFor = -1;
     int             i;
 
