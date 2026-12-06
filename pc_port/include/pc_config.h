@@ -82,6 +82,13 @@ typedef enum
     TouchControls_On   = 2  /* shown even with a controller attached */
 } e_TouchControlsMode;
 
+/* The volumetric fog is held back from release builds until it is finished:
+ * at 0 its setting is ignored and it is out of the presets and menus. A dev
+ * build turns it on with the CMake option SH_VOLFOG. */
+#ifndef SH_VOLFOG
+#define SH_VOLFOG 0
+#endif
+
 typedef struct {
     int windowWidth;
     int windowHeight;
