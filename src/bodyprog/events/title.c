@@ -289,6 +289,7 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
     /* A co-op guest boots a fresh game into the host's map; -1 means "not a guest
      * boot", any other value overrides the New Game start map below. */
     static s32  coopGuestMap = -1;
+    static s32  coopModeMap  = -1; /* the room's game mode starts in this map */
     bool        coopMenuOpen = false;
     bool        exitConfirmActive;
 
@@ -480,11 +481,15 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                 int  guestMap = ShSession_TakeWorldRequest();
                 if (coopReq == 1)
                 {
+                    extern int ShNetRando_HostStart(void);
                     g_PcCoopGame   = 1; /* this game is multiplayer */
                     skipToGameStep = 1;
+                    /* The room's game mode: the randomizer starts in its own map. */
+                    coopModeMap    = ShNetRando_HostStart();
                 }
                 else if (coopReq == 2)
                 {
+                    { extern void Pc_Rando_NetEnd(void); Pc_Rando_NetEnd(); } /* a loaded game is the story */
                     if (Pc_CoopSave_Load(coopSave))
                     {
                         g_PcCoopGame                    = 1;
@@ -512,6 +517,7 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                 }
                 else if (coopReq == 4)
                 {
+                    { extern void Pc_Rando_NetEnd(void); Pc_Rando_NetEnd(); } /* a loaded game is the story */
                     /* A living-world player accepted our invite: our own game,
                      * where we stood, continues as the co-op host game. */
                     g_PcCoopGame                    = 1;
@@ -532,6 +538,14 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                     g_PcCoopGuestSpawn = 1;
                     if (ShSession_TakeWorldSave(&hostSave, (int)sizeof(hostSave)) && hostSave.mapIdx == guestMap)
                     {
+                        {
+                            /* The room's game mode rides behind the savegame. */
+                            extern int  ShSession_TakeWorldExtra(void* out, int cap);
+                            extern void ShNetRando_TakeWorldExtra(const unsigned char* in, int len);
+                            unsigned char modeBlock[512];
+                            int           modeLen = ShSession_TakeWorldExtra(modeBlock, (int)sizeof(modeBlock));
+                            ShNetRando_TakeWorldExtra(modeBlock, modeLen);
+                        }
                         /* The host's game as it stands (inventory, progress,
                          * where they are): one playthrough, so it boots as a
                          * Continue of their save. */
@@ -996,6 +1010,7 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                      * with no stage of its own (map1_s04) put the host in a void
                      * reading NO STAGE. */
                     if (g_PcCoopGame) mapId = 0;
+                    if (g_PcCoopGame && coopModeMap >= 0) { mapId = coopModeMap; coopModeMap = -1; }
                     /* A co-op guest starts in the host's map, not the config map. */
                     if (coopGuestMap >= 0) { mapId = coopGuestMap; coopGuestMap = -1; }
                     GameBoot_SavegameInitialize(mapId, newGameSelectedDifficultyIdx - 1);

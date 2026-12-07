@@ -679,7 +679,10 @@ void SysState_Gameplay_Update(void) // 0x80038BD4
     {
         extern int Pc_Rando_Active(void);
         extern int Pc_RandoSettings_MapButtonArbiter(int, int);
-        if (Pc_Rando_Active())
+        extern int Pc_Rando_Shared(void);
+        /* Not in a room: that panel stops the world and edits the settings,
+         * which are the host's there (the multiplayer menu has them). */
+        if (Pc_Rando_Active() && !Pc_Rando_Shared())
         {
             u16 mapBtn     = g_GameWorkPtr->config.controllerConfig.map;
             int mapClicked = (g_Controller0->clickedBtnFlags & mapBtn) != 0;
