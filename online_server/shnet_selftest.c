@@ -1471,49 +1471,6 @@ int main(int argc, char** argv)
             n = PeerWait(&s4, SHNET_MSG_ROOM_LIST, 1500, pay, sizeof(pay));
             CHECK(n == 1 + 35 + 2 || (n > 3 && (n - 3) % 35 == 0), "a social room list carries host tag and ping (%d bytes)", n);
         }
-        /* The leaderboard: a score the mode can award is placed, one it cannot
-         * is not, and the board lists what was placed. */
-        {
-            shn_u8 buf[SHNET_HDR_SIZE + SHNET_SCORE_SUBMIT_LEN];
-            shn_u8 pay[SHNET_MTU];
-            int    off, n, k;
-            for (k = 0; k < 2; k++)
-            {
-                off = SHNET_HDR_SIZE;
-                ShnPutU16(buf, &off, (shn_u16)(0x100 + k));
-                ShnPutU8(buf, &off, SHNET_MODE_RANDOMIZER);
-                ShnPutU8(buf, &off, 2);
-                ShnPutU32(buf, &off, 12345678u);
-                ShnPutS32(buf, &off, k == 0 ? 1450 : 999999); /* 20 kills and 4 pickups are worth 2200 at most */
-                ShnPutS32(buf, &off, k == 0 ? 2500 : 999999);
-                ShnPutU32(buf, &off, 600);
-                ShnPutU16(buf, &off, 20);
-                ShnPutU16(buf, &off, 4);
-                ShnPutU16(buf, &off, 10);
-                ShnPutU16(buf, &off, 0);
-                ShnPutU32(buf, &off, 0xABCD1234u);
-                CHECK(off - SHNET_HDR_SIZE == SHNET_SCORE_SUBMIT_LEN, "a score is %d bytes", SHNET_SCORE_SUBMIT_LEN);
-                ShnPutHeader(buf, SHNET_MSG_SCORE_SUBMIT, (shn_u16)(off - SHNET_HDR_SIZE), s1.session);
-                PeerSend(&s1, buf, off);
-                n = PeerWait(&s1, SHNET_MSG_SCORE_ACK, 1500, pay, sizeof(pay));
-                if (k == 0) CHECK(n >= 12 && pay[0] == 0x00 && pay[1] == 0x01 && pay[2] == 1, "a score is placed (n %d, taken %d)", n, n >= 3 ? pay[2] : -1);
-                else        CHECK(n >= 12 && pay[2] == 0, "a score the mode cannot award is not (n %d, taken %d)", n, n >= 3 ? pay[2] : -1);
-            }
-            off = SHNET_HDR_SIZE;
-            ShnPutU16(buf, &off, 0x200);
-            ShnPutU8(buf, &off, SHNET_BOARD_WEEK);
-            ShnPutU8(buf, &off, 0);
-            ShnPutHeader(buf, SHNET_MSG_SCORE_LIST_REQ, (shn_u16)(off - SHNET_HDR_SIZE), s2.session);
-            PeerSend(&s2, buf, off);
-            n = PeerWait(&s2, SHNET_MSG_SCORE_LIST, 1500, pay, sizeof(pay));
-            CHECK(n >= 10 + SHNET_SCORE_ENTRY && pay[5] >= 1 && (n - 10) == pay[5] * SHNET_SCORE_ENTRY,
-                  "the board lists it (%d bytes, %d row(s))", n, n >= 6 ? pay[5] : -1);
-            if (n >= 10 + SHNET_SCORE_ENTRY)
-            {
-                int o2 = 10 + SHNET_NAME_MAX;
-                CHECK(ShnGetS32(pay, &o2) == 1450, "with the score it was sent with");
-            }
-        }
         PeerSimple(&s1, SHNET_MSG_BYE);
         PeerSimple(&s2, SHNET_MSG_BYE);
         PeerSimple(&s3, SHNET_MSG_BYE);

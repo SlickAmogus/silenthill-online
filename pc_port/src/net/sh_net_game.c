@@ -31,9 +31,6 @@
 
 #include "sh_net.h"
 #include "pc_cheats.h"
-#include "pc_rando.h"
-#include "pc_rando_config.h"
-#include "sh_net_rando.h"
 #include "sh_net_memo.h"
 #include "sh_net_chat.h"
 #include "sh_net_session.h"
@@ -1131,10 +1128,6 @@ void ShNet_CoopCtrlIn(unsigned long long from, const unsigned char* p, int len)
         case SHNET_CTRL_GATE:
             ShNetCut_GateIn(from, p, len);
             break;
-        case SHNET_CTRL_RANDO:
-        case SHNET_CTRL_RANDO_SCORE:
-            ShNetRando_CtrlIn(from, p, len);
-            break;
         case SHNET_CTRL_EXAMINE:
             ShNetCut_ExamineIn(from, p, len);
             break;
@@ -1765,11 +1758,10 @@ void ShNet_GameTick(void)
         else if (st == GameState_MainMenu && s_wasInGame)
         {
             s_wasInGame = 0;
-            Pc_Cheats_Reset(Pc_Rando_Active() ? 1 : g_PcConfig.unlimitedEnemies, "left the game");
+            Pc_Cheats_Reset(g_PcConfig.unlimitedEnemies, "left the game");
         }
         if (g_PcCoopGame && !ShNet_CoopCheatsAllowed() &&
-            /* A randomizer run needs the room cap lifted for everyone. */
-            Pc_Cheats_Reset(Pc_Rando_Active() ? 1 : 0, "not allowed in this co-op game"))
+            Pc_Cheats_Reset(0, "not allowed in this co-op game"))
         {
             ShNet_PostLocalEvent("Cheats are off: the host has not allowed them");
         }
@@ -1833,19 +1825,12 @@ void ShNet_GameTick(void)
     {
         ShNetG_ResetItemSnap();
     }
-    ShNetRando_Tick(inWorld);
     /* The host's game as it stands, for guests who boot into it. */
     {
         extern int g_PcCoopGame;
         if (inWorld && g_PcCoopGame && ShSession_Active() && ShSession_IsHost())
         {
-            /* The savegame, then the game mode's block (a randomizer room's
-             * seed and settings), so a guest has both before its first map. */
-            unsigned char w[sizeof(s_Savegame) + 8 + RANDO_CONFIG_WIRE_MAX];
-            int           extra;
-            memcpy(w, g_SavegamePtr, sizeof(s_Savegame));
-            extra = ShNetRando_BuildWorldExtra(w + sizeof(s_Savegame), (int)(sizeof(w) - sizeof(s_Savegame)));
-            ShSession_PublishWorldSave(w, (int)sizeof(s_Savegame) + extra);
+            ShSession_PublishWorldSave(g_SavegamePtr, (int)sizeof(s_Savegame));
         }
     }
 
@@ -1893,7 +1878,6 @@ void ShNet_GameTick(void)
                 }
             }
         }
-        ShNetRando_Tick(0);
         ShSession_PublishLocalPos(-1, 0, 0, NULL); /* no pose outside a map */
         ShSession_PublishPresence("In the menus", -1);
         ShNet_PumpToGameThread();
