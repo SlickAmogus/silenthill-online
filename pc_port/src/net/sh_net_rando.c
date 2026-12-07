@@ -31,6 +31,7 @@
 #define RANDO_SCORE_STALE 15000u
 
 extern int g_PcCoopGame;
+extern int Pc_CoopMenu_StartMode(void);
 
 /* "" once the player has left the room. */
 static const char* Rando_MemberName(unsigned long long id)
@@ -90,7 +91,7 @@ int ShNetRando_HostStart(void)
 {
     Rando_Reset();
     Rando_RestoreOwn();
-    if (g_PcConfig.onlineGameMode != 1)
+    if (Pc_CoopMenu_StartMode() != 1)
     {
         Pc_Rando_NetEnd();
         return -1;

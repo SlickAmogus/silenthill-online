@@ -14,17 +14,19 @@
 
 #define ZBIT(m) (1 << RANDO_MON_##m)
 
-/* Jawso's default mixes, world by world. */
+/* Jawso's default mixes, world by world, less the creeper: its bite plays a
+ * reaction on Harry that only some maps carry (Remix copies it in from a
+ * donor map; this port does not yet), so it is the host's to turn on. */
 static const int ZONE_DEFAULTS[RANDO_ZONE_COUNT] = {
-    [RANDO_ZONE_OUTSIDE]       = ZBIT(AIR_SCREAMER) | ZBIT(GROANER) | ZBIT(ROMPER) | ZBIT(CREEPER),
-    [RANDO_ZONE_OUTSIDE_OTHER] = ZBIT(NIGHT_FLUTTER) | ZBIT(WORMHEAD) | ZBIT(ROMPER) | ZBIT(CREEPER),
-    [RANDO_ZONE_SCHOOL]        = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(CREEPER) | ZBIT(GROANER) | ZBIT(NURSE) | ZBIT(DOCTOR) | ZBIT(LARVAL_STALKER),
-    [RANDO_ZONE_SCHOOL_OTHER]  = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(CREEPER) | ZBIT(WORMHEAD) | ZBIT(NURSE) | ZBIT(DOCTOR),
-    [RANDO_ZONE_HOSPITAL]      = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(CREEPER) | ZBIT(WORMHEAD) | ZBIT(NURSE) | ZBIT(DOCTOR),
-    [RANDO_ZONE_BUILDINGS]     = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(CREEPER) | ZBIT(GROANER) | ZBIT(NURSE) | ZBIT(DOCTOR),
-    [RANDO_ZONE_NOWHERE]       = ZBIT(STALKER) | ZBIT(CREEPER) | ZBIT(WORMHEAD) | ZBIT(NURSE) | ZBIT(DOCTOR),
-    [RANDO_ZONE_PARK]          = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(ROMPER) | ZBIT(CREEPER) | ZBIT(WORMHEAD) | ZBIT(NIGHT_FLUTTER) | ZBIT(LARVAL_STALKER),
-    [RANDO_ZONE_SEWERS]        = ZBIT(CREEPER) | ZBIT(SCRATCHER) | ZBIT(GROANER) | ZBIT(ROMPER),
+    [RANDO_ZONE_OUTSIDE]       = ZBIT(AIR_SCREAMER) | ZBIT(GROANER) | ZBIT(ROMPER),
+    [RANDO_ZONE_OUTSIDE_OTHER] = ZBIT(NIGHT_FLUTTER) | ZBIT(WORMHEAD) | ZBIT(ROMPER),
+    [RANDO_ZONE_SCHOOL]        = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(GROANER) | ZBIT(NURSE) | ZBIT(DOCTOR) | ZBIT(LARVAL_STALKER),
+    [RANDO_ZONE_SCHOOL_OTHER]  = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(WORMHEAD) | ZBIT(NURSE) | ZBIT(DOCTOR),
+    [RANDO_ZONE_HOSPITAL]      = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(WORMHEAD) | ZBIT(NURSE) | ZBIT(DOCTOR),
+    [RANDO_ZONE_BUILDINGS]     = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(GROANER) | ZBIT(NURSE) | ZBIT(DOCTOR),
+    [RANDO_ZONE_NOWHERE]       = ZBIT(STALKER) | ZBIT(WORMHEAD) | ZBIT(NURSE) | ZBIT(DOCTOR),
+    [RANDO_ZONE_PARK]          = ZBIT(GREY_CHILD) | ZBIT(MUMBLER) | ZBIT(ROMPER) | ZBIT(WORMHEAD) | ZBIT(NIGHT_FLUTTER) | ZBIT(LARVAL_STALKER),
+    [RANDO_ZONE_SEWERS]        = ZBIT(SCRATCHER) | ZBIT(GROANER) | ZBIT(ROMPER),
 };
 
 #define WPN_DEFAULT ((1 << RANDO_WPN_KNIFE) | (1 << RANDO_WPN_PIPE) | (1 << RANDO_WPN_HAMMER) | \
@@ -130,8 +132,8 @@ void Pc_RandoConfig_Balance(int* moved, int* a, int* b)
  * every good spot); the scaling knobs open up to 100x so "harder" is the natural
  * direction to push. */
 static const s_RandoSetting SETTINGS[] = {
-    { "spawn_density",  "Spawn density",      &g_RandoConfig.spawnDensity,     0,   100,  5, "%",  0 },
-    { "monster_max",    "Monster cap",        &g_RandoConfig.monsterMax,       1,    32,  1, "",   0 },
+    { "spawn_density",  "Spawn density",      &g_RandoConfig.spawnDensity,     0,   100,  5, "%",  RANDO_SET_START },
+    { "monster_max",    "Monster cap",        &g_RandoConfig.monsterMax,       1,    32,  1, "",   RANDO_SET_START },
     { "enemy_health",   "Enemy health",       &g_RandoConfig.enemyHealthPct,  10, 10000, 10, "%",  0 },
     { "weapon_damage",  "Weapon damage",      &g_RandoConfig.weaponDamagePct, 10, 10000, 10, "%",  0 },
     { "extra_ammo",     "Bonus handgun ammo", &g_RandoConfig.extraAmmo,         0,   999, 10, "",   RANDO_SET_START },
