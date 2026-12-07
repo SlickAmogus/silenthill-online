@@ -87,7 +87,6 @@
 #include "sh_net_platform.h"
 #include "sh_net_respawn.h"
 #include "sh_net_cutscene.h"
-#include "pc_rando.h"
 #include "sh_log.h"
 
 #define CUT_CONFIRM_MS    1000u   /* a dispatched row has this long to become a scene */
@@ -589,19 +588,9 @@ int ShNetCut_WaitEntry(int i, char* out, int cap, int* ready)
 /* Story doors                                                         */
 /* ------------------------------------------------------------------ */
 
-static const s_EventData* Cut_RowAt(int row);
-static int                Cut_MyMap(void);
-
 static int Cut_IsGate(int map, int row)
 {
     unsigned i;
-    /* A randomizer run rebuilds every map's table, so the story's rows mean
-     * nothing there: its doors to a miniboss or the boss are the ones the
-     * party takes together. */
-    if (Pc_Rando_Active())
-    {
-        return map == Cut_MyMap() && Pc_Rando_DoorClass(Cut_RowAt(row)) == 2;
-    }
     for (i = 0; i < sizeof(s_gates) / sizeof(s_gates[0]); i++)
     {
         if (s_gates[i].map == map && s_gates[i].row == row) return 1;

@@ -82,7 +82,7 @@ typedef char shn_static_assert_widths[
  * can join a PC: the executable's hash differed per platform, and on Android
  * was the system's own app_process. Bump it whenever the co-op wire format or
  * the shared game logic changes in a way the previous build cannot follow. */
-#define SHNET_COOP_BUILD   "coop-2026-12-07"
+#define SHNET_COOP_BUILD   "coop-2026-11-07"
 
 /* SHNET_MSG_S_NPC kinds. Not host-only: every player shares the monsters it
  * runs (sh_net_npc.c), so these ride the one type the room server relays
@@ -203,31 +203,8 @@ enum
                                    * S->C  u32 other, u16 otherTag, u8 SHNET_PM_*, u8 SHNET_RF_*, u32 otherToken,
                                    *       name[SHNET_NAME_MAX] (the other party), text[SHNET_CHAT_MAX] */
     SHNET_MSG_REPORT      = 0x6D, /* C->S  u32 who, reason[SHNET_REPORT_MAX]; answered with an EVENT */
-    SHNET_MSG_ROOM_BLOCKS = 0x6E, /* C->S  room host: u8 n, n x u32 address tokens it will not take in */
-
-    /* The game modes' leaderboard. A score is a claim: the server never sees a
-     * game, so it only refuses the impossible (SHNET_SCORE_* limits) and keeps
-     * the name it knows the sender by. A server from before 2026-12-07 does
-     * not answer these. */
-    SHNET_MSG_SCORE_SUBMIT   = 0x70, /* C->S  u16 req, u8 mode (SHNET_MODE_*), u8 players, u32 seed, s32 score,
-                                      *       s32 team, u32 seconds, u16 kills, u16 items, u16 areas, u16 flags,
-                                      *       u32 settings hash */
-    SHNET_MSG_SCORE_ACK      = 0x71, /* S->C  u16 req, u8 taken, u8 pad, u32 rank (1 = best), u32 total */
-    SHNET_MSG_SCORE_LIST_REQ = 0x72, /* C->S  u16 req, u8 board (SHNET_BOARD_*), u8 page */
-    SHNET_MSG_SCORE_LIST     = 0x73  /* S->C  u16 req, u8 board, u8 page, u8 more, u8 count, u32 total, then count x
-                                      *       SHNET_SCORE_ENTRY: name[SHNET_NAME_MAX], s32 score, s32 team, u32 seed,
-                                      *       u32 seconds, u8 players, u8 pad, u16 pad, u32 unix time */
+    SHNET_MSG_ROOM_BLOCKS = 0x6E  /* C->S  room host: u8 n, n x u32 address tokens it will not take in */
 };
-
-#define SHNET_MODE_RANDOMIZER 1
-#define SHNET_BOARD_ALL       0
-#define SHNET_BOARD_WEEK      1
-#define SHNET_SCORE_SUBMIT_LEN 32
-#define SHNET_SCORE_ENTRY     (SHNET_NAME_MAX + 4 + 4 + 4 + 4 + 4 + 4)
-#define SHNET_SCORES_PER_PAGE 10
-/* What the randomizer can award: 100 a kill and 50 a pickup, less penalties. */
-#define SHNET_SCORE_PER_KILL  100
-#define SHNET_SCORE_PER_ITEM  50
 
 #define SHNET_QUERY_MAX  (SHNET_NAME_MAX + 8)
 #define SHNET_REPORT_MAX 120
@@ -610,10 +587,6 @@ enum
     SHNET_CTRL_PICKUP    = 16, /* member -> all: u8 item, u8 taken; I answered the pickup prompt (a sound and a note for the room) */
     SHNET_CTRL_GAMEOVER  = 13, /* host -> all: u16 gen; nobody is left alive, the game over plays for everyone */
     SHNET_CTRL_FOLLOW    = 17, /* split-screen Player 1 -> Player 2: u16 room code, u8 lobby; join it with me */
-    SHNET_CTRL_RANDO     = 20, /* host -> all: the room plays the randomizer: u32 seed, u8 stage, u8 ending,
-                                *  then the settings (Pc_RandoConfig_Pack). Repeated every 2 s and on change. */
-    SHNET_CTRL_RANDO_SCORE = 21, /* member -> all: u16 kills, u16 items, u16 damage (HP), u16 areas, s32 score,
-                                  *  u8 flags (1 = at the boss). Repeated every 2 s. */
     SHNET_CTRL_NAME      = 19, /* member -> all: I changed my name; the new one, NUL-terminated (SHNET_NAME_MAX) */
     SHNET_CTRL_MAPS      = 18, /* member -> all: u32 paper map flags I just gained; they are yours too */
     SHNET_CTRL_SKIN      = 12  /* member -> all: the Harry swap worn, as its file name without extension

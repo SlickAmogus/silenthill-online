@@ -58,58 +58,8 @@ typedef enum
     COOP_PAGE_SETTINGS,     /* phones and the browser: server, living world, name */
     COOP_PAGE_INVITE_HOST,  /* inviting from a single-player game: Host From Here / Return to Lobby */
     COOP_PAGE_LOBBY_SAVE,   /* Return to Lobby: save first? */
-    COOP_PAGE_ONLINE,       /* everyone on the server: to look at (Player List) or to invite from */
-    COOP_PAGE_RANDO,        /* the randomizer's options (pc_rando_menu.c has the rows) */
-    COOP_PAGE_SCORES        /* the server's leaderboard: board, ten scores, pages */
+    COOP_PAGE_ONLINE        /* everyone on the server: to look at (Player List) or to invite from */
 } CoopPage;
-
-/* The leaderboard page: what the server last sent, and what we asked for. */
-static ShNetScorePage s_lb;
-static int            s_lbBoard, s_lbPage, s_lbReq, s_lbHave;
-static unsigned int   s_lbAskedMs;
-
-static void Coop_ScoresAsk(void)
-{
-    s_lbReq     = (int)((SDL_GetTicks() >> 3) & 0x7FFF) | 1;
-    s_lbHave    = 0;
-    s_lbAskedMs = SDL_GetTicks();
-    if (!ShNet_RequestScores(s_lbReq, s_lbBoard, s_lbPage)) s_lbAskedMs = 0; /* no server */
-}
-
-static void Coop_ScoresPoll(void)
-{
-    ShNetScorePage pg;
-    while (ShNet_TakeScorePage(&pg))
-    {
-        if (pg.req == s_lbReq)
-        {
-            s_lb     = pg;
-            s_lbHave = 1;
-        }
-    }
-    /* One more try if the answer was lost. */
-    if (!s_lbHave && s_lbAskedMs != 0 && SDL_GetTicks() - s_lbAskedMs > 3000u && SDL_GetTicks() - s_lbAskedMs < 3200u)
-    {
-        ShNet_RequestScores(s_lbReq, s_lbBoard, s_lbPage);
-    }
-}
-
-/* Rows: Board, the scores, [Next Page,] [Previous Page,] Back. */
-static int Coop_ScoresRows(void)
-{
-    Coop_ScoresPoll();
-    return 1 + (s_lbHave ? s_lb.count : 0) + ((s_lbHave && s_lb.more) ? 1 : 0) + (s_lbPage > 0 ? 1 : 0) + 1;
-}
-
-#include "pc_rando.h"
-#include "pc_rando_config.h"
-#include "pc_rando_menu.h"
-
-/* Where the randomizer pages were opened from. */
-static int s_randoFrom;
-static int s_randoFromSel;
-/* What the game about to boot plays: the room's mode (0 the story). */
-static int s_startMode;
 
 /* The online list: the server's roster as a menu page, nearest first. Built
  * when it opens, on Refresh (the map button) and when a new roster arrives,
@@ -195,8 +145,7 @@ static int s_setLiving     = 0; /* part of the living world, or private */
 #define COOP_DEFAULT_SERVER "server.sh1pc.com"
 
 enum { COOP_ROOT_HOST, COOP_ROOT_JOIN, COOP_ROOT_SPLIT, COOP_ROOT_SETTINGS, COOP_ROOT_MUSIC, COOP_ROOT_BACK,
-       COOP_ROOT_ACCEPT, COOP_ROOT_DECLINE, COOP_ROOT_PLAYERLIST, COOP_ROOT_CHARACTER, COOP_ROOT_CHAT,
-       COOP_ROOT_SCORES };
+       COOP_ROOT_ACCEPT, COOP_ROOT_DECLINE, COOP_ROOT_PLAYERLIST, COOP_ROOT_CHARACTER, COOP_ROOT_CHAT };
 #define COOP_ROOT_MAX 13
 
 /* The title-menu rows this platform shows, in order. */
@@ -213,7 +162,6 @@ static int Coop_RootRows(int* rows)
     /* Always listed: off the server the page says so, where a missing row
      * read as the feature not being there. */
     rows[n++] = COOP_ROOT_PLAYERLIST;
-    rows[n++] = COOP_ROOT_SCORES;
     /* The model each player wears is their own choice, made here before a
      * game as well as from Options. */
     rows[n++] = COOP_ROOT_CHARACTER;
@@ -290,7 +238,6 @@ static void Coop_RefreshServerList(void)
 #define COOP_EDIT_CODE   2   /* 4-digit room code on the configured server */
 #define COOP_EDIT_SERVER 3   /* the living world's server (settings page) */
 #define COOP_EDIT_NAME   4   /* multiplayer name (settings page) */
-#define COOP_EDIT_SEED   5   /* a randomizer seed, up to 8 digits */
 
 static int           s_editKind;
 static char          s_editBuf[80];
@@ -343,13 +290,7 @@ static void Coop_BeginEdit(int kind)
 {
     const char* start = "";
     if (kind == COOP_EDIT_SERVER) start = g_PcConfig.onlineServer;
-    char seedText[12];
     if (kind == COOP_EDIT_NAME)   start = g_PcConfig.onlineName;
-    if (kind == COOP_EDIT_SEED && g_RandoConfig.seed > 0)
-    {
-        snprintf(seedText, sizeof(seedText), "%d", g_RandoConfig.seed);
-        start = seedText;
-    }
     if (!s_watching)
     {
         SDL_AddEventWatch(Coop_TextWatch, NULL);
@@ -397,7 +338,6 @@ static int Coop_EditAccepts(char c)
     switch (s_editKind)
     {
     case COOP_EDIT_CODE:   return c >= '0' && c <= '9';
-    case COOP_EDIT_SEED:   return c >= '0' && c <= '9' && s_editLen < 8;
     case COOP_EDIT_IP:
     case COOP_EDIT_SERVER: return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
                                   c == '.' || c == ':' || c == '-' || c == '/' || c == '_';
@@ -462,10 +402,6 @@ static void Coop_CommitEdit(void)
         {
             ShSocial_Rename(name);
         }
-    }
-    else if (s_editKind == COOP_EDIT_SEED)
-    {
-        Pc_RandoMenu_SetSeed(atoi(s_editBuf)); /* empty or 0 = a new one every game */
     }
     Coop_EndEdit();
 }
@@ -618,11 +554,7 @@ static int Coop_SetupRow(int i);
 /* The small note at the top left while an item rule is highlighted. */
 const char* Pc_CoopMenu_HintText(void)
 {
-    if (s_open && s_page == COOP_PAGE_RANDO) return Pc_RandoMenu_Hint(s_sel);
     if (!s_open || s_page != COOP_PAGE_HOST_SETUP) return "";
-    if (Coop_SetupRow(s_sel) == 12)
-        return g_PcConfig.onlineGameMode ? "Start in the police station. Every door leads somewhere random. Reach the end with the best score."
-                                         : "The game's story, played together.";
     if (Coop_SetupRow(s_sel) == 7) return s_syncHints[g_PcConfig.onlineSyncConsumables > 2 ? 0 : g_PcConfig.onlineSyncConsumables];
     if (Coop_SetupRow(s_sel) == 8) return s_keepHints[g_PcConfig.onlineKeepItems & 3];
     return "";
@@ -774,51 +706,9 @@ static void Coop_EnterHostSetup(void)
 
 /* The Host on row is not shown from a running game: rows shift up by one.
  * Row 4 is the difficulty of a New Game (a save keeps its own). */
-#define COOP_SETUP_MODE  12 /* Game Mode */
-#define COOP_SETUP_RANDO 13 /* Randomizer Settings */
-#define COOP_SETUP_MAX   16
-
-static int Coop_SetupRows(int* rows)
-{
-    int n = 0, k;
-    const int rando = !s_fromGame && g_PcConfig.onlineGameMode == 1;
-    if (!s_fromGame) rows[n++] = 0;
-    rows[n++] = 1;
-    rows[n++] = 2;
-    rows[n++] = 3;
-    /* A room opened from a running game carries that game on. */
-    if (!s_fromGame) rows[n++] = COOP_SETUP_MODE;
-    if (rando) rows[n++] = COOP_SETUP_RANDO;
-    for (k = 4; k <= 11; k++)
-    {
-        if (rando && k == 9) continue; /* a randomizer run is always a new game */
-        rows[n++] = k;
-    }
-    return n;
-}
-
 static int Coop_SetupRow(int i)
 {
-    int rows[COOP_SETUP_MAX];
-    int n = Coop_SetupRows(rows);
-    return (i >= 0 && i < n) ? rows[i] : 11;
-}
-
-/* The row a setup entry is on (Back's if it is not shown). */
-static int Coop_SetupVisual(int id)
-{
-    int rows[COOP_SETUP_MAX];
-    int n = Coop_SetupRows(rows), i;
-    for (i = 0; i < n; i++)
-    {
-        if (rows[i] == id) return i;
-    }
-    return n - 1;
-}
-
-int Pc_CoopMenu_StartMode(void)
-{
-    return s_startMode;
+    return s_fromGame ? i + 1 : i;
 }
 
 /* For title.c: the difficulty a hosted New Game starts on, as the title's
@@ -840,14 +730,7 @@ static void Coop_RequestStart(void)
         Pc_CoopMenu_Close();
         return;
     }
-    s_startMode = 0;
-    if (g_PcConfig.onlineGameMode == 1)
-    {
-        s_startMode    = 1;
-        s_startReq     = 1;
-        s_startSave[0] = '\0';
-    }
-    else if (s_loadIdx >= 0 && s_loadIdx < s_saveCount)
+    if (s_loadIdx >= 0 && s_loadIdx < s_saveCount)
     {
         s_startReq = 2;
         snprintf(s_startSave, sizeof(s_startSave), "%s", s_saves[s_loadIdx].key);
@@ -1125,15 +1008,6 @@ static void Coop_LeaveGameForLobby(void)
     SH_DBG("[COOP] return to lobby: leaving the game to host from the title");
 }
 
-/* A game mode's run is over: out of the room and back to the title. */
-void Pc_CoopMenu_EndRunToTitle(void)
-{
-    if (ShSession_Active()) ShSession_RequestLeave();
-    g_SysWork.sysFlags |= SysFlag_DoWarmReset;
-    Pc_CoopMenu_Close();
-    SH_DBG("[COOP] the run is over: back to the title");
-}
-
 /* Once a frame, from the invite tick: the Return to Lobby save screen. */
 void Pc_CoopMenu_InviteTick(void)
 {
@@ -1370,7 +1244,7 @@ enum
     COOP_IG_RESUME = 0, COOP_IG_MESSAGE, COOP_IG_SAVE, COOP_IG_CHARACTER, COOP_IG_NAMEPLATES,
     COOP_IG_HEALTHBARS, COOP_IG_FRIENDLY, COOP_IG_CHEATS, COOP_IG_TELEPORT, COOP_IG_PLAYERS, COOP_IG_LEAVE,
     COOP_IG_INVITE, COOP_IG_INVITE_CANCEL, COOP_IG_ACCEPT, COOP_IG_DECLINE, COOP_IG_CHAT, COOP_IG_LOAD,
-    COOP_IG_PLAYERLIST, COOP_IG_CHATSIZE, COOP_IG_NAME, COOP_IG_OPENCHAT, COOP_IG_RANDO
+    COOP_IG_PLAYERLIST, COOP_IG_CHATSIZE, COOP_IG_NAME, COOP_IG_OPENCHAT
 };
 #define COOP_IG_MAX 25
 
@@ -1407,18 +1281,10 @@ static int Coop_InGameRows(int* rows)
     {
         return n;
     }
-    /* A randomizer run is not saved or loaded; its host has the run's options. */
-    if (Pc_Rando_Active())
+    rows[n++] = COOP_IG_SAVE;
+    if (!guest)
     {
-        if (!guest && Pc_Rando_Shared()) rows[n++] = COOP_IG_RANDO;
-    }
-    else
-    {
-        rows[n++] = COOP_IG_SAVE;
-        if (!guest)
-        {
-            rows[n++] = COOP_IG_LOAD; /* the way out of a soft lock, for everyone */
-        }
+        rows[n++] = COOP_IG_LOAD; /* the way out of a soft lock, for everyone */
     }
     rows[n++] = COOP_IG_CHARACTER;
     rows[n++] = COOP_IG_NAMEPLATES;
@@ -1463,9 +1329,7 @@ int Pc_CoopMenu_RowCount(void)
     {
     case COOP_PAGE_ROOT:       { int r[COOP_ROOT_MAX]; return Coop_RootRows(r); } /* Host, Join, [Split Screen,] [Settings,] Music, Back */
     case COOP_PAGE_SETTINGS:   return 7; /* Living World IP, Living World, Name, Join Messages, Chat, Restart Connection, Back */
-    case COOP_PAGE_RANDO:      return Pc_RandoMenu_RowCount();
-    case COOP_PAGE_SCORES:     return Coop_ScoresRows();
-    case COOP_PAGE_HOST_SETUP: { int r[COOP_SETUP_MAX]; return Coop_SetupRows(r); } /* [Host on,] Players, Visibility, Living World, Difficulty, Enemy Damage, Enemy Health, Sync Consumables, Keep Items, Load, Open, Back */
+    case COOP_PAGE_HOST_SETUP: return s_fromGame ? 11 : 12; /* [Host on,] Players, Visibility, Living World, Difficulty, Enemy Damage, Enemy Health, Sync Consumables, Keep Items, Load, Open, Back */
     case COOP_PAGE_INVITE_HOST: return 3; /* Host From Here, Return to Lobby, Cancel */
     case COOP_PAGE_ONLINE:      return s_onlineN + 2; /* the players, Refresh, Back */
     case COOP_PAGE_LOBBY_SAVE:  return 3; /* Save First, Continue Without Saving, Back */
@@ -1489,8 +1353,6 @@ int Pc_CoopMenu_View(void)
     switch (s_page)
     {
     case COOP_PAGE_HOST_SETUP: return PC_COOP_VIEW_SETTINGS;
-    case COOP_PAGE_RANDO:      return PC_COOP_VIEW_SETTINGS;
-    case COOP_PAGE_SCORES:     return PC_COOP_VIEW_SETTINGS;
     case COOP_PAGE_SPLIT:      return PC_COOP_VIEW_SETTINGS;
     case COOP_PAGE_SPLIT_ONLINE: return PC_COOP_VIEW_SETTINGS;
     case COOP_PAGE_INGAME:     return PC_COOP_VIEW_SETTINGS;
@@ -1522,8 +1384,6 @@ const char* Pc_CoopMenu_Title(void)
     switch (s_page)
     {
     case COOP_PAGE_HOST_SETUP: return "HOST A GAME";
-    case COOP_PAGE_RANDO:      return Pc_RandoMenu_Title();
-    case COOP_PAGE_SCORES:     return "RANDOMIZER LEADERBOARD";
     case COOP_PAGE_SPLIT:      return "SPLIT SCREEN";
     case COOP_PAGE_SPLIT_ONLINE: return "ONLINE SETTINGS";
     case COOP_PAGE_HOST:       return "LOBBY";
@@ -1560,7 +1420,6 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         case COOP_ROOT_SPLIT:    snprintf(out, cap, "Split Screen"); break;
         case COOP_ROOT_SETTINGS: snprintf(out, cap, "Multiplayer Settings"); break;
         case COOP_ROOT_PLAYERLIST: snprintf(out, cap, "Player List"); break;
-        case COOP_ROOT_SCORES:   snprintf(out, cap, "Leaderboard"); break;
         case COOP_ROOT_CHARACTER:  snprintf(out, cap, "Character Select"); break;
         case COOP_ROOT_CHAT:     snprintf(out, cap, "Open Chat"); break;
         case COOP_ROOT_MUSIC:    Pc_CoopMusic_RowText(out, cap); break;
@@ -1604,29 +1463,6 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         else             snprintf(out, cap, "Back");
         break;
 
-    case COOP_PAGE_RANDO:
-        Pc_RandoMenu_RowText(i, out, cap);
-        break;
-
-    case COOP_PAGE_SCORES:
-    {
-        const int n = s_lbHave ? s_lb.count : 0;
-        if (i == 0)
-        {
-            snprintf(out, cap, "Board:  %s", s_lbBoard == SHNET_BOARD_WEEK ? "This Week" : "All Time");
-        }
-        else if (i <= n)
-        {
-            const ShNetScoreRow* r = &s_lb.rows[i - 1];
-            snprintf(out, cap, "%d. %s:  %d   %dP   %u:%02u   seed %u", s_lb.page * SHNET_SCORES_PER_PAGE + i, r->name,
-                     r->score, r->players, r->seconds / 60u, r->seconds % 60u, r->seed);
-        }
-        else if (s_lbHave && s_lb.more && i == n + 1) snprintf(out, cap, "Next Page");
-        else if (s_lbPage > 0 && i == n + 1 + ((s_lbHave && s_lb.more) ? 1 : 0)) snprintf(out, cap, "Previous Page");
-        else snprintf(out, cap, "Back");
-        break;
-    }
-
     case COOP_PAGE_HOST_SETUP:
         i = Coop_SetupRow(i);
         if (i == 0)
@@ -1649,8 +1485,6 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         else if (i == 7) snprintf(out, cap, "Sync Consumables:  %s", s_syncNames[g_PcConfig.onlineSyncConsumables & 3]);
         else if (i == 8) snprintf(out, cap, "Keep Items On Death:  %s", s_keepNames[g_PcConfig.onlineKeepItems & 3]);
         else if (i == 9) Coop_SaveRowText(out, cap);
-        else if (i == COOP_SETUP_MODE) snprintf(out, cap, "Game Mode:  %s", g_PcConfig.onlineGameMode == 1 ? "Randomizer" : "Story");
-        else if (i == COOP_SETUP_RANDO) snprintf(out, cap, "Randomizer Settings");
         else if (i == 10) snprintf(out, cap, s_hostMode == COOP_HOST_STEAM ? "Open Lobby" : "Open Room");
         else snprintf(out, cap, "Back");
         break;
@@ -1716,7 +1550,6 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         case COOP_IG_RESUME:     snprintf(out, cap, "Resume"); break;
         case COOP_IG_MESSAGE:    snprintf(out, cap, "Leave a Message"); break;
         case COOP_IG_SAVE:       snprintf(out, cap, "Save"); break;
-        case COOP_IG_RANDO:      snprintf(out, cap, "Randomizer"); break;
         case COOP_IG_LOAD:       snprintf(out, cap, "Load Game"); break;
         case COOP_IG_CHARACTER:  snprintf(out, cap, "Character:  %s", Pc_PlayAs_Label(Pc_PlayAs_Current())); break;
         case COOP_IG_NAMEPLATES: snprintf(out, cap, "Nameplates:  %s", g_PcConfig.onlineNameplates ? "On" : "Off"); break;
@@ -1869,11 +1702,6 @@ void Pc_CoopMenu_StatusText(char* out, int cap)
         snprintf(out, cap, "Name:  %s_", s_editBuf);
         return;
     }
-    if (s_editKind == COOP_EDIT_SEED)
-    {
-        snprintf(out, cap, "Seed (up to 8 digits):  %s_", s_editBuf);
-        return;
-    }
     switch (s_page)
     {
     case COOP_PAGE_ROOT:
@@ -2008,14 +1836,6 @@ void Pc_CoopMenu_StatusText(char* out, int cap)
         snprintf(out, cap, "Your game ends when you go to the lobby. Save it first?");
         break;
 
-    case COOP_PAGE_SCORES:
-        if (s_lbHave && s_lb.total == 0) snprintf(out, cap, "No scores yet. Finish a randomizer run to post the first.");
-        else if (s_lbHave)               snprintf(out, cap, "%u score%s on this server.", s_lb.total, s_lb.total == 1 ? "" : "s");
-        else if (s_lbAskedMs == 0)       snprintf(out, cap, "Not connected to a server (Living World is off or unreachable).");
-        else if (SDL_GetTicks() - s_lbAskedMs > 6000u) snprintf(out, cap, "No answer. This server may not keep a leaderboard yet.");
-        else                             snprintf(out, cap, "Asking the server...");
-        break;
-
     case COOP_PAGE_HOST_SETUP:
         if (s_fromGame)
             snprintf(out, cap, "A room on your server (%s). %s joins once it is open.", Coop_ServerIp(),
@@ -2073,12 +1893,6 @@ static void Coop_Confirm(void)
         case COOP_ROOT_SPLIT:    Coop_EnterSplit(); break;
         case COOP_ROOT_SETTINGS: s_page = COOP_PAGE_SETTINGS; s_sel = 0; s_msg[0] = '\0'; break;
         case COOP_ROOT_PLAYERLIST: Coop_OpenOnline(0, COOP_PAGE_ROOT, s_sel); break;
-        case COOP_ROOT_SCORES:
-            s_lbPage = 0;
-            Coop_ScoresAsk();
-            s_page = COOP_PAGE_SCORES;
-            s_sel  = 0;
-            break;
         case COOP_ROOT_CHARACTER:
         {
             /* The title screen runs it over this menu (title.c). */
@@ -2206,35 +2020,6 @@ static void Coop_Confirm(void)
         else                 { s_page = COOP_PAGE_ROOT; s_sel = 0; }
         break;
 
-    case COOP_PAGE_SCORES:
-    {
-        const int n    = s_lbHave ? s_lb.count : 0;
-        const int next = (s_lbHave && s_lb.more) ? n + 1 : -1;
-        const int prev = (s_lbPage > 0) ? n + 1 + (next >= 0 ? 1 : 0) : -1;
-        if (s_sel == 0)         { s_lbBoard = !s_lbBoard; s_lbPage = 0; Coop_ScoresAsk(); }
-        else if (s_sel == next) { s_lbPage++; Coop_ScoresAsk(); s_sel = 0; }
-        else if (s_sel == prev) { s_lbPage--; Coop_ScoresAsk(); s_sel = 0; }
-        else if (s_sel > n)     { s_page = COOP_PAGE_ROOT; s_sel = 0; }
-        break;
-    }
-
-    case COOP_PAGE_RANDO:
-    {
-        int       sel = s_sel;
-        const int act = Pc_RandoMenu_Confirm(s_sel, &sel);
-        s_sel = sel;
-        if (act == PC_RANDO_MENU_EDIT_SEED)
-        {
-            Coop_BeginEdit(COOP_EDIT_SEED);
-        }
-        else if (act == PC_RANDO_MENU_LEAVE)
-        {
-            s_page = s_randoFrom;
-            s_sel  = s_randoFromSel;
-        }
-        break;
-    }
-
     case COOP_PAGE_HOST_SETUP:
     {
         /* Setting rows cycle on confirm; no left/right needed. */
@@ -2248,16 +2033,7 @@ static void Coop_Confirm(void)
         else if (r == 6) { Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", 1); }
         else if (r == 7) { Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", 1); }
         else if (r == 8) { Coop_StepChoice(&g_PcConfig.onlineKeepItems, 4, "online_keep_items", 1); }
-        else if (r == 9) { if (s_fromGame) Coop_StepSave(1); else Coop_OpenSaves(COOP_PAGE_HOST_SETUP, Coop_SetupVisual(9)); }
-        else if (r == COOP_SETUP_MODE) { Coop_StepChoice(&g_PcConfig.onlineGameMode, 2, "online_gamemode", 1); }
-        else if (r == COOP_SETUP_RANDO)
-        {
-            s_randoFrom    = COOP_PAGE_HOST_SETUP;
-            s_randoFromSel = s_sel;
-            Pc_RandoMenu_Open(0);
-            s_page = COOP_PAGE_RANDO;
-            s_sel  = 0;
-        }
+        else if (r == 9) { if (s_fromGame) Coop_StepSave(1); else Coop_OpenSaves(COOP_PAGE_HOST_SETUP, 9); }
         else if (r == 10) { if (s_fromGame) Coop_LeaveGameForLobby(); else Coop_StartHosting(); } /* Open Room / Lobby */
         else if (s_fromGame) { s_fromGame = 0; ShNetInvite_DropWaiting(); s_page = COOP_PAGE_INGAME; s_sel = 0; }
         else                 { s_page = COOP_PAGE_ROOT; s_sel = 0; }
@@ -2342,13 +2118,6 @@ static void Coop_Confirm(void)
             break;
         }
         case COOP_IG_SAVE:       Coop_DoSave(); break;
-        case COOP_IG_RANDO:
-            s_randoFrom    = COOP_PAGE_INGAME;
-            s_randoFromSel = s_sel;
-            Pc_RandoMenu_Open(1);
-            s_page = COOP_PAGE_RANDO;
-            s_sel  = 0;
-            break;
         case COOP_IG_LOAD:       Coop_RefreshSaves(); Coop_OpenSaves(COOP_PAGE_INGAME, s_sel); break;
         case COOP_IG_CHARACTER:  Pc_PlayAs_Cycle(1); break; /* reloads the body in place */
         case COOP_IG_NAMEPLATES: g_PcConfig.onlineNameplates = !g_PcConfig.onlineNameplates; break;
@@ -2652,17 +2421,8 @@ static int Coop_Adjust(int dir)
         case 7: Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", dir); return 1;
         case 8: Coop_StepChoice(&g_PcConfig.onlineKeepItems, 4, "online_keep_items", dir); return 1;
         case 9: Coop_StepSave(dir); return 1;
-        case COOP_SETUP_MODE: Coop_StepChoice(&g_PcConfig.onlineGameMode, 2, "online_gamemode", dir); return 1;
         default: return 0;
         }
-    case COOP_PAGE_RANDO:
-        return Pc_RandoMenu_Adjust(s_sel, dir);
-    case COOP_PAGE_SCORES:
-        if (s_sel != 0) return 0;
-        s_lbBoard = !s_lbBoard;
-        s_lbPage  = 0;
-        Coop_ScoresAsk();
-        return 1;
     case COOP_PAGE_SPLIT_ONLINE:
         switch (s_sel)
         {
@@ -2846,19 +2606,6 @@ void Pc_CoopMenu_Update(int cancel, int up, int down, int confirm, int left, int
         {
             s_page = COOP_PAGE_SPLIT;
             s_sel  = 6;
-        }
-        else if (s_page == COOP_PAGE_RANDO)
-        {
-            int sel = s_sel;
-            if (Pc_RandoMenu_Cancel(&sel) == PC_RANDO_MENU_LEAVE)
-            {
-                s_page = s_randoFrom;
-                s_sel  = s_randoFromSel;
-            }
-            else
-            {
-                s_sel = sel;
-            }
         }
         else if (s_page == COOP_PAGE_PLAYERS)
         {
