@@ -38,6 +38,8 @@
 #include "bodyprog/sound/sfx_id_enum.h"
 #include "bodyprog/sound/sound_system.h"
 #include "bodyprog/events/map_msg.h"
+#include "bodyprog/events/bgm.h"
+#include "main/fsqueue.h"
 
 #include "bodyprog/screen/screen_data.h" /* g_DeltaTimeRaw */
 
@@ -46,6 +48,7 @@
 #include "pc_rando.h"
 #include "pc_rando_config.h"
 #include "pc_rando_data.h"
+#include "sh_net_rando.h"
 #include "sh_log.h"
 
 #include <string.h>
@@ -105,14 +108,23 @@
 
 /* map6_s04 (Amusement Park) is intentionally NOT here: one of its rooms is the
  * Cybil boss arena, and a room transition into it softlocks the run. */
-static const u8 RANDO_AREAS[] = {
-    MapIdx_MAP3_S03, MapIdx_MAP5_S01, MapIdx_MAP6_S01,
-    MapIdx_MAP2_S02, MapIdx_MAP2_S04,
+typedef struct { u8 bit; u8 mapIdx; u8 zone; } s_RandoArea;
+static const s_RandoArea RANDO_AREA_TABLE[] = {
+    { RANDO_AREA_POLICE,         MapIdx_MAP2_S04, RANDO_ZONE_BUILDINGS },
+    { RANDO_AREA_STREETS,        MapIdx_MAP2_S02, RANDO_ZONE_OUTSIDE   },
+    { RANDO_AREA_HOSPITAL_OTHER, MapIdx_MAP3_S03, RANDO_ZONE_HOSPITAL  },
+    { RANDO_AREA_RESORT,         MapIdx_MAP5_S01, RANDO_ZONE_OUTSIDE   },
+    { RANDO_AREA_BOAT,           MapIdx_MAP6_S01, RANDO_ZONE_BUILDINGS },
 };
-#define N_AREAS ((int)ARRAY_SIZE(RANDO_AREAS))
+#define N_AREA_TABLE ((int)ARRAY_SIZE(RANDO_AREA_TABLE))
 
-static const u8 RANDO_MINIBOSSES[] = { MapIdx_MAP1_S05, MapIdx_MAP4_S05 };
-#define N_MINIBOSSES ((int)ARRAY_SIZE(RANDO_MINIBOSSES))
+static const u8 RANDO_MINIBOSS_MAPS[] = { MapIdx_MAP1_S05, MapIdx_MAP4_S05 };
+
+/* The pools in effect, from the settings (pools_build). */
+static u8  s_areas[N_AREA_TABLE];
+static int s_nAreas;
+static u8  s_minis[ARRAY_SIZE(RANDO_MINIBOSS_MAPS)];
+static int s_nMinis;
 
 /* Monster pool. stateStep is the AI entry state; it is copied into the spawn row's
  * `flags`, which Game_NpcRoomInitSpawn hands to each enemy's init as model.stateStep.
@@ -122,14 +134,22 @@ static const u8 RANDO_MINIBOSSES[] = { MapIdx_MAP1_S05, MapIdx_MAP4_S05 };
  * spawn tables use for the room-spawn path -- NOT always the console SPAWN values,
  * which set stateStep directly and can differ (the console uses 5 for Groaner). */
 typedef struct { u8 charaId; u8 stateStep; } s_RandoMonster;
-static const s_RandoMonster RANDO_MONSTERS[] = {
-    { Chara_GreyChild,  3  },
-    { Chara_PuppetNurse, 17 },
-    { Chara_Romper,     3  },
-    { Chara_Groaner,    3  },
-    { Chara_AirScreamer, 12 },
+static const s_RandoMonster RANDO_MONSTERS[RANDO_MON_COUNT] = {
+    [RANDO_MON_GREY_CHILD]     = { Chara_GreyChild,       3  },
+    [RANDO_MON_MUMBLER]        = { Chara_Mumbler,         3  },
+    [RANDO_MON_CREEPER]        = { Chara_Creeper,         3  },
+    [RANDO_MON_GROANER]        = { Chara_Groaner,         3  },
+    [RANDO_MON_WORMHEAD]       = { Chara_Wormhead,        3  },
+    [RANDO_MON_ROMPER]         = { Chara_Romper,          3  },
+    [RANDO_MON_AIR_SCREAMER]   = { Chara_AirScreamer,     12 },
+    [RANDO_MON_NIGHT_FLUTTER]  = { Chara_NightFlutter,    12 },
+    [RANDO_MON_LARVAL_STALKER] = { Chara_LarvalStalker,   3  },
+    [RANDO_MON_STALKER]        = { Chara_Stalker,         3  },
+    [RANDO_MON_NURSE]          = { Chara_PuppetNurse,     17 },
+    [RANDO_MON_DOCTOR]         = { Chara_PuppetDoctor,    10 },
+    [RANDO_MON_SCRATCHER]      = { Chara_HangedScratcher, 6  },
 };
-#define N_MONSTERS ((int)ARRAY_SIZE(RANDO_MONSTERS))
+#define N_MONSTERS RANDO_MON_COUNT
 /* How many monsters an area gets. The count scales with the area's size (how many
  * good candidate positions it has), so a big map like the resort or hospital fills
  * up while a closet gets one or two. NPC_COUNT_MAX (the live cap) is 32. */
@@ -142,9 +162,11 @@ static const s_RandoMonster RANDO_MONSTERS[] = {
 static const u8 RANDO_HEALTH[]  = {
     InvItemId_HealthDrink, InvItemId_FirstAidKit, InvItemId_Ampoule,
 };
+/* In RANDO_WPN_* order: weaponMask says which of them a pickup may become. */
 static const u8 RANDO_WEAPONS[] = {
     InvItemId_KitchenKnife, InvItemId_SteelPipe, InvItemId_Hammer,
     InvItemId_Handgun, InvItemId_HuntingRifle, InvItemId_Shotgun,
+    InvItemId_Axe, InvItemId_Katana, InvItemId_Chainsaw, InvItemId_RockDrill,
 };
 #define N_HEALTH  ((int)ARRAY_SIZE(RANDO_HEALTH))
 #define N_WEAPONS ((int)ARRAY_SIZE(RANDO_WEAPONS))
@@ -154,6 +176,7 @@ static const u8 RANDO_WEAPONS[] = {
 static const u8 RANDO_WEAPON_CNT[] = {
     DEFAULT_PICKUP_ITEM_COUNT, DEFAULT_PICKUP_ITEM_COUNT, DEFAULT_PICKUP_ITEM_COUNT,
     HANDGUN_AMMO_PICKUP_ITEM_COUNT, RIFLE_AMMO_PICKUP_ITEM_COUNT, SHOTGUN_AMMO_PICKUP_ITEM_COUNT,
+    DEFAULT_PICKUP_ITEM_COUNT, DEFAULT_PICKUP_ITEM_COUNT, DEFAULT_PICKUP_ITEM_COUNT, DEFAULT_PICKUP_ITEM_COUNT,
 };
 
 /* Prompts for the weapons. The six common pickups (health x3, ammo x3) already
@@ -168,6 +191,10 @@ static const char* const RANDO_WEAPON_MSGS[N_WEAPONS] = {
     "There_is_a_ ~C2 Handgun ~C7 . ~N Take_it? ~S4 ",
     "There_is_a_ ~C2 Hunting_rifle ~C7 . ~N Take_it? ~S4 ",
     "There_is_a_ ~C2 Shotgun ~C7 . ~N Take_it? ~S4 ",
+    "There_is_an_ ~C2 Axe ~C7 . ~N Take_it? ~S4 ",
+    "There_is_a_ ~C2 Katana ~C7 . ~N Take_it? ~S4 ",
+    "There_is_a_ ~C2 Chainsaw ~C7 . ~N Take_it? ~S4 ",
+    "There_is_a_ ~C2 Rock_drill ~C7 . ~N Take_it? ~S4 ",
 };
 
 /* Minibosses. Both follow the same shape: a fight-arming flag, a "boss is dead"
@@ -256,6 +283,20 @@ typedef struct {
 static s_RandoRun s_run;
 static int        s_enabled; /* config */
 static u32        s_rng;
+static u32        s_rngLocal;   /* this player's own rolls (what a pickup becomes) */
+
+/* A multiplayer run. Everything every player must agree on (which door leads
+ * where, which monster stands where) is rolled from the room's seed and the
+ * map alone, never from who walked in or when, so partners in one map share
+ * one set of doors and one spawn table. */
+static int        s_netArmed;   /* the room's mode is the randomizer */
+static u32        s_seed;       /* the run's seed */
+static int        s_stage;      /* 1 = the party has seen enough areas: doors lead to the boss */
+static int        s_endingPick; /* RANDO_END_* the host chose for the boss map, 0 = by own score */
+static int        s_savedUnlimited = -1;
+
+#define RANDO_STREAM_DOORS    0u
+#define RANDO_STREAM_MONSTERS 1u
 
 static s_MapOverlayHdr s_hdr;
 static s_EventData     s_events[RANDO_MAX_EVENTS];
@@ -278,9 +319,29 @@ static u32 rnd(void)
 
 static int rnd_below(int n) { return (n <= 0) ? 0 : (int)(rnd() % (u32)n); }
 
+static int rnd_local_below(int n)
+{
+    s_rngLocal ^= s_rngLocal << 13;
+    s_rngLocal ^= s_rngLocal >> 17;
+    s_rngLocal ^= s_rngLocal << 5;
+    return (n <= 0) ? 0 : (int)(s_rngLocal % (u32)n);
+}
+
+int Pc_Rando_Shared(void) { return s_netArmed; }
+
+/* Seed the shared stream for one map's doors or monsters. */
+static void rnd_seed_map(int mapIdx, u32 stream)
+{
+    u32 h = s_seed * 0x9E3779B1u ^ (u32)(mapIdx + 1) * 0x85EBCA77u ^ (stream + 1u + (u32)s_stage * 16u) * 0xC2B2AE3Du;
+    h ^= h >> 16; h *= 0x85EBCA6Bu;
+    h ^= h >> 13; h *= 0xC2B2AE35u;
+    h ^= h >> 16;
+    s_rng = h ? h : 0x9E3779B9u;
+}
+
 /* -------------------------------------------------------------------- utils */
 
-int Pc_Rando_Active(void) { return s_enabled && s_run.running; }
+int Pc_Rando_Active(void) { return (s_enabled || s_netArmed) && s_run.running; }
 
 static const s_RandoMiniboss* miniboss_info(int mapIdx);
 
@@ -359,20 +420,24 @@ static void door_write_event(s_EventData* e, const s_RandoDoor* d)
 static void door_make_area(s_RandoDoor* d)
 {
     d->kind       = DOOR_AREA;
-    d->destMap    = RANDO_AREAS[rnd_below(N_AREAS)];
+    d->destMap    = s_areas[rnd_below(s_nAreas)];
     d->arrivalIdx = (u8)rnd_below(RANDO_ARRIVALS[d->destMap].count);
     door_write_event(&s_events[d->eventIdx], d);
 }
 
 static void door_roll(s_RandoDoor* d, int isExitDoor)
 {
-    int locked  = isExitDoor ? W_EXIT_LOCKED   : W_ROOM_LOCKED;
-    int miniW   = isExitDoor ? W_EXIT_MINIBOSS : W_ROOM_MINIBOSS;
+    /* The settings give the room-door figures the mode shipped with (25% and
+     * 2% scaled from the defaults 20 and 4); exit doors are locked less often
+     * and lead to a miniboss more often. */
+    int locked  = isExitDoor ? (g_RandoConfig.lockedDoorPct * 3) / 4 : (g_RandoConfig.lockedDoorPct * 5) / 4;
+    int miniW   = isExitDoor ? g_RandoConfig.minibossPct : g_RandoConfig.minibossPct / 2;
     int staysW  = isExitDoor ? 0               : W_ROOM_STAYS;
     int r;
 
-    /* Past the area budget every door is the way out. */
-    if (s_run.areasEntered >= g_RandoConfig.areasToBoss)
+    /* Past the area budget every door is the way out. In a room that is the
+     * party's count, told by the host (s_stage). */
+    if (s_netArmed ? (s_stage >= 1) : (s_run.areasEntered >= g_RandoConfig.areasToBoss))
     {
         d->kind    = DOOR_BOSS;
         d->destMap = RANDO_BOSS_MAP;
@@ -405,13 +470,13 @@ static void door_roll(s_RandoDoor* d, int isExitDoor)
         return;
     }
 
-    if (r >= 100 - miniW)
+    if (r >= 100 - miniW && s_nMinis > 0)
     {
-        int k = rnd_below(N_MINIBOSSES);
-        if (map_has_arrival(RANDO_MINIBOSSES[k]))
+        int k = rnd_below(s_nMinis);
+        if (map_has_arrival(s_minis[k]))
         {
             d->kind    = DOOR_MINIBOSS;
-            d->destMap = RANDO_MINIBOSSES[k];
+            d->destMap = s_minis[k];
             d->arrivalIdx = 0;
             return;
         }
@@ -421,9 +486,9 @@ static void door_roll(s_RandoDoor* d, int isExitDoor)
      * area the player is already standing in. */
     {
         int tries;
-        int pick = RANDO_AREAS[rnd_below(N_AREAS)];
+        int pick = s_areas[rnd_below(s_nAreas)];
         for (tries = 0; tries < 4 && pick == s_run.mapIdx; tries++)
-            pick = RANDO_AREAS[rnd_below(N_AREAS)];
+            pick = s_areas[rnd_below(s_nAreas)];
 
         d->kind    = DOOR_AREA;
         d->destMap = (u8)pick;
@@ -537,7 +602,7 @@ static void build_events(const s_EventData* src, int mapIdx)
             e->sysState == SysState_LoadOverlay && s_run.doorCount < RANDO_MAX_DOORS)
         {
             s_RandoDoor* d = &s_doors[s_run.doorCount];
-            int pick = RANDO_AREAS[rnd_below(N_AREAS)];
+            int pick = s_areas[rnd_below(s_nAreas)];
 
             d->poi            = e->pointOfInterestIdx;
             d->eventIdx       = (s16)n;
@@ -549,6 +614,10 @@ static void build_events(const s_EventData* src, int mapIdx)
 
             s_events[n].mapIdx     = d->destMap;
             s_events[n].eventParam = 0; /* Pc_Rando_ArrivalOverride supplies the landing */
+            /* The flag the row sets when used is shared in a room: the first
+             * player out would close the way for everyone after. */
+            if (s_netArmed)
+                s_events[n].disabledEventFlag = EventFlag_None;
             s_run.doorCount++;
         }
 
@@ -613,13 +682,21 @@ static void build_events(const s_EventData* src, int mapIdx)
         {
             /* The 10 s lock restores from the s_doors record, so that record must
              * hold a real destination -- reroll it if it happened to roll LOCKED. */
-            if (s_doors[entryIdx].kind == DOOR_LOCKED)
+            if (s_doors[entryIdx].kind == DOOR_LOCKED && !s_netArmed)
                 door_make_area(&s_doors[entryIdx]);
 
             s_run.entryDoor      = entryIdx;
             s_run.entryLockTimer = (q19_12)((s32)g_RandoConfig.entryLockSec << 12);
-            s_run.forceContent   = 1; /* the room you were funnelled into gets content */
+            s_run.forceContent   = !s_netArmed; /* the room you were funnelled into gets content */
 
+            /* In a room the lock is this player's own (the event table is
+             * local), and a door the seed locked simply stays locked. */
+            if (s_doors[entryIdx].kind == DOOR_LOCKED)
+            {
+                s_run.entryDoor      = -1;
+                s_run.entryLockTimer = 0;
+            }
+            else
             {
                 s_RandoDoor shut = s_doors[entryIdx];
                 shut.kind = DOOR_LOCKED;
@@ -726,10 +803,31 @@ static int far_from_doors(q19_12 x, q19_12 z)
     for (i = 0; i < s_run.doorCount; i++)
     {
         const s_MapPoint2d* p = &pts[s_doors[i].poi];
-        if (!far_enough(x, z, p->positionX, p->positionZ, RANDO_DOORWAY_CLEARANCE))
+        /* A room's rows are written without the arrival filter and a monster
+         * only appears 20 m or more from a player, so the ring can be tighter
+         * there: at 20 m the hospital's 63 doorways left room for 8 monsters. */
+        if (!far_enough(x, z, p->positionX, p->positionZ, s_netArmed ? Q12(10.0f) : RANDO_DOORWAY_CLEARANCE))
             return 0;
     }
     return 1;
+}
+
+static int map_zone(int mapIdx)
+{
+    int i;
+    for (i = 0; i < N_AREA_TABLE; i++)
+        if (RANDO_AREA_TABLE[i].mapIdx == mapIdx)
+            return RANDO_AREA_TABLE[i].zone;
+    return RANDO_ZONE_BUILDINGS;
+}
+
+/* A shared run writes its rows without asking for floor (see place_monsters);
+ * the room-spawn pass asks here before it spawns one. */
+int Pc_Rando_RowBlocked(s32 x, s32 z)
+{
+    if (!Pc_Rando_Active() || !s_netArmed || !s_run.headerInstalled || s_run.monstersWanted <= 0)
+        return 0;
+    return !position_is_walkable(x, z);
 }
 
 /* The map's authored spawn positions, taken at load time -- clear_native_spawns
@@ -752,6 +850,8 @@ static void place_monsters(void)
     int             nCand = 0;
     int             want;
     int             i, placed;
+    u8              pool[N_MONSTERS];
+    int             nPool = 0;
 
     /* A miniboss arena keeps its own single authored row (the boss). Nothing to
      * place, and nothing here may touch that row or its spawn bookkeeping. */
@@ -760,6 +860,38 @@ static void place_monsters(void)
         s_run.monstersPlaced = 0;
         s_run.monstersDone   = 1;
         return;
+    }
+
+    if (s_netArmed)
+    {
+        /* Every player must write the same rows, wherever they came in and
+         * whatever part of the map is loaded around them: the candidates are
+         * the map's own spawn points and its scatter of points away from the
+         * doorways, in table order. Whether a point has floor is asked when
+         * its row is about to spawn (Pc_Rando_RowBlocked), by which time the
+         * ground under it is loaded for whoever is near. */
+        rnd_seed_map(s_run.mapIdx, RANDO_STREAM_MONSTERS);
+        for (i = 0; i < s_nativeCount && nCand < (int)ARRAY_SIZE(candX); i++)
+        {
+            if (!far_from_doors(s_nativeX[i], s_nativeZ[i]))
+                continue;
+            candX[nCand] = s_nativeX[i];
+            candZ[nCand] = s_nativeZ[i];
+            nCand++;
+        }
+        if (pts != NULL)
+        {
+            int nPts = (int)RANDO_MAPPOINT_COUNT[s_run.mapIdx];
+            for (i = 0; i < nPts && nCand < (int)ARRAY_SIZE(candX); i++)
+            {
+                if (!far_from_doors(pts[i].positionX, pts[i].positionZ))
+                    continue;
+                candX[nCand] = pts[i].positionX;
+                candZ[nCand] = pts[i].positionZ;
+                nCand++;
+            }
+        }
+        goto counted;
     }
 
     /* Candidates: the map's own authored spawn positions first (guaranteed sane),
@@ -796,6 +928,7 @@ static void place_monsters(void)
         }
     }
 
+counted:
     /* How many to spawn, from the good-candidate count (a size proxy): a fraction
      * of the area, skewed toward the high end so a big map approaches the cap while
      * a small room gets one or two. As long as the area has any candidate it gets at
@@ -826,7 +959,7 @@ static void place_monsters(void)
      * forced-content room too tight for the doorway filter: probe rings around the
      * player. Radii start past the arrival clearance so a fallback monster is never
      * dropped on the entrance either. */
-    if (nCand < want)
+    if (nCand < want && !s_netArmed)
     {
         static const q19_12 RADII[] = { Q12(22.0f), Q12(30.0f), Q12(38.0f) };
         int r, a;
@@ -880,11 +1013,25 @@ static void place_monsters(void)
         }
     }
 
+    /* The mix for this kind of area, less any monster whose code is not
+     * resident here (it would stand inert). */
+    {
+        int mask = Pc_RandoConfig_ZoneMask(map_zone(s_run.mapIdx));
+        nPool = 0;
+        for (i = 0; i < N_MONSTERS; i++)
+        {
+            if ((mask & (1 << i)) && g_MapOverlayHdr.charaUpdateFuncs[RANDO_MONSTERS[i].charaId] != NULL)
+                pool[nPool++] = (u8)i;
+        }
+        if (nPool == 0)
+            want = 0;
+    }
+
     placed = 0;
     for (i = 0; i < want && nCand > 0 && placed < nRows; i++)
     {
         int c = rnd_below(nCand);
-        const s_RandoMonster* m = &RANDO_MONSTERS[rnd_below(N_MONSTERS)];
+        const s_RandoMonster* m = &RANDO_MONSTERS[pool[rnd_below(nPool)]];
 
         rows[placed].positionX        = candX[c];
         rows[placed].positionZ        = candZ[c];
@@ -972,10 +1119,36 @@ static void pickups_rearm(s32 mapIdx)
             Savegame_EventFlagClear(s_pickups[i].flag);
 }
 
+/* One of three by weight; all three at 0 = an even pick. */
+static int pick3(int w0, int w1, int w2, int ok0, int ok1, int ok2)
+{
+    int total, r;
+    if (!ok0) w0 = -1;
+    if (!ok1) w1 = -1;
+    if (!ok2) w2 = -1;
+    if ((w0 <= 0) && (w1 <= 0) && (w2 <= 0))
+    {
+        /* nothing weighted among the ones allowed: even odds */
+        w0 = ok0 ? 1 : 0;
+        w1 = ok1 ? 1 : 0;
+        w2 = ok2 ? 1 : 0;
+    }
+    if (w0 < 0) w0 = 0;
+    if (w1 < 0) w1 = 0;
+    if (w2 < 0) w2 = 0;
+    total = w0 + w1 + w2;
+    if (total <= 0)
+        return 0;
+    r = rnd_local_below(total);
+    if (r < w0) return 0;
+    if (r < w0 + w1) return 1;
+    return 2;
+}
+
 static void resolve_pickup(s32 eventFlagIdx)
 {
     int haveGun[3];
-    int nGun = 0, gunSlot[3];
+    int nGun = 0;
     int lack[N_WEAPONS];
     int nLack = 0;
     int roll, i;
@@ -983,36 +1156,35 @@ static void resolve_pickup(s32 eventFlagIdx)
     haveGun[0] = inventory_has(InvItemId_Handgun);
     haveGun[1] = inventory_has(InvItemId_HuntingRifle);
     haveGun[2] = inventory_has(InvItemId_Shotgun);
-    for (i = 0; i < 3; i++)
-        if (haveGun[i])
-            gunSlot[nGun++] = i;
+    nGun = haveGun[0] + haveGun[1] + haveGun[2];
 
     for (i = 0; i < N_WEAPONS; i++)
-        if (!inventory_has(RANDO_WEAPONS[i]))
+        if ((g_RandoConfig.weaponMask & (1 << i)) && !inventory_has(RANDO_WEAPONS[i]))
             lack[nLack++] = i;
 
     s_run.cacheFlag    = eventFlagIdx;
     s_run.cacheCounted = 0;
 
-    roll = rnd_below(100);
+    roll = rnd_local_below(100);
 
-    /* 45% healing / 25% a weapon you lack / 30% ammo for a gun you carry, with
-     * the empty categories folded back into healing. */
-    if (roll >= 45 && roll < 70 && nLack > 0)
+    /* Healing / a weapon you lack / ammo for a gun you carry, in the settings'
+     * shares, with the empty categories folded back into healing. */
+    if (roll >= g_RandoConfig.catHealth && roll < g_RandoConfig.catHealth + g_RandoConfig.catWeapon && nLack > 0)
     {
-        int w = lack[rnd_below(nLack)];
+        int w = lack[rnd_local_below(nLack)];
         s_run.cacheItem  = RANDO_WEAPONS[w];
         s_run.cacheCount = RANDO_WEAPON_CNT[w];
         s_run.cacheMsg   = weapon_msg_idx(s_run.mapIdx, w);
         return;
     }
 
-    if (roll >= 70 && nGun > 0)
+    if (roll >= g_RandoConfig.catHealth + g_RandoConfig.catWeapon && nGun > 0)
     {
         static const u8  AMMO_ID[3]  = { InvItemId_HandgunBullets, InvItemId_RifleShells, InvItemId_ShotgunShells };
         static const u8  AMMO_CNT[3] = { HANDGUN_AMMO_PICKUP_ITEM_COUNT, RIFLE_AMMO_PICKUP_ITEM_COUNT, SHOTGUN_AMMO_PICKUP_ITEM_COUNT };
         static const u8  AMMO_MSG[3] = { MapMsgIdx_HandgunAmmoSelect, MapMsgIdx_RifleAmmoSelect, MapMsgIdx_ShotgunAmmoSelect };
-        int g = gunSlot[rnd_below(nGun)];
+        int g = pick3(g_RandoConfig.wHandgunAmmo, g_RandoConfig.wRifleAmmo, g_RandoConfig.wShotgunAmmo,
+                      haveGun[0], haveGun[1], haveGun[2]);
         s_run.cacheItem  = AMMO_ID[g];
         s_run.cacheCount = AMMO_CNT[g];
         s_run.cacheMsg   = AMMO_MSG[g];
@@ -1023,7 +1195,7 @@ static void resolve_pickup(s32 eventFlagIdx)
         static const u8 HEALTH_MSG[N_HEALTH] = {
             MapMsgIdx_HealthDrinkSelect, MapMsgIdx_FirstAidSelect, MapMsgIdx_AmpouleSelect,
         };
-        int h = rnd_below(N_HEALTH);
+        int h = pick3(g_RandoConfig.wDrink, g_RandoConfig.wKit, g_RandoConfig.wAmpoule, 1, 1, 1);
         s_run.cacheItem  = RANDO_HEALTH[h];
         s_run.cacheCount = DEFAULT_PICKUP_ITEM_COUNT;
         s_run.cacheMsg   = HEALTH_MSG[h];
@@ -1102,6 +1274,30 @@ int Pc_Rando_ScoreLine(char* buf, int cap)
      * the inventory, the map screen or the menus. */
     if (!Pc_Rando_Active() || g_GameWork.gameState != GameState_InGame)
         return 0;
+    if (s_netArmed)
+    {
+        /* A room: everyone's score and how far the party has got. Not under
+         * the results screen, which has its own table. */
+        int i, n = ShNetRando_ScoreCount(), o, far = s_run.areasEntered;
+        if (ShNetRando_FinaleActive())
+            return 0;
+        o = snprintf(buf, cap, "Score %d", rando_score());
+        for (i = 1; i < n && o > 0 && o < cap; i++)
+        {
+            const ShNetRandoScore* r = ShNetRando_Score(i);
+            if (r->areas > far)
+                far = r->areas;
+            o += snprintf(buf + o, cap - o, "  %.12s %d", r->name, r->score);
+        }
+        if (o > 0 && o < cap)
+        {
+            if (s_stage >= 1)
+                snprintf(buf + o, cap - o, "  Find the way out");
+            else
+                snprintf(buf + o, cap - o, "  Area %d/%d", far, g_RandoConfig.areasToBoss);
+        }
+        return 1;
+    }
     snprintf(buf, cap, "Score: %d", rando_score());
     return 1;
 }
@@ -1115,11 +1311,22 @@ static void apply_ending(void)
     int score = rando_score();
     int cybil, good;
     const char* name;
+    /* In a room the host picks once for everyone (the two flags choose the
+     * boss itself, so partners must not disagree). */
+    int pick = s_netArmed ? s_endingPick : g_RandoConfig.ending;
 
-    if      (score >= SCORE_GOOD_PLUS) { cybil = 1; good = 1; name = "Good+"; }
-    else if (score >= SCORE_GOOD)      { cybil = 0; good = 1; name = "Good";  }
-    else if (score >= SCORE_BAD_PLUS)  { cybil = 1; good = 0; name = "Bad+";  }
-    else                               { cybil = 0; good = 0; name = "Bad";   }
+    if (pick == RANDO_END_BY_SCORE)
+    {
+        if      (score >= SCORE_GOOD_PLUS) pick = RANDO_END_GOOD_PLUS;
+        else if (score >= SCORE_GOOD)      pick = RANDO_END_GOOD;
+        else if (score >= SCORE_BAD_PLUS)  pick = RANDO_END_BAD_PLUS;
+        else                               pick = RANDO_END_BAD;
+    }
+
+    if      (pick == RANDO_END_GOOD_PLUS) { cybil = 1; good = 1; name = "Good+"; }
+    else if (pick == RANDO_END_GOOD)      { cybil = 0; good = 1; name = "Good";  }
+    else if (pick == RANDO_END_BAD_PLUS)  { cybil = 1; good = 0; name = "Bad+";  }
+    else                                  { cybil = 0; good = 0; name = "Bad";   }
 
     if (cybil) Savegame_EventFlagSet(ENDFLAG_CYBIL); else Savegame_EventFlagClear(ENDFLAG_CYBIL);
     if (good)  Savegame_EventFlagSet(ENDFLAG_GOOD);  else Savegame_EventFlagClear(ENDFLAG_GOOD);
@@ -1225,10 +1432,104 @@ static int map_is_owned(int mapIdx)
     int i;
     if (mapIdx == RANDO_BOSS_MAP)
         return 1;
-    for (i = 0; i < N_AREAS; i++)
-        if (RANDO_AREAS[i] == mapIdx)
+    for (i = 0; i < N_AREA_TABLE; i++)
+        if (RANDO_AREA_TABLE[i].mapIdx == mapIdx)
             return 1;
     return miniboss_info(mapIdx) != NULL;
+}
+
+/* ------------------------------------------------------------------ finale */
+
+/* A room's run ends on its own results screen (sh_net_rando.c), not on the
+ * story's ending: the rows that play the ending once the boss is dead are
+ * left out of the boss map's table, and its music hands over to the results
+ * piece when the screen comes up. */
+#define FLAG_BOSS_DEAD   578
+#define FLAG_ENDING_LAST 590
+#define FINALE_TRACK     BgmTrackIdx_5 /* the results screen's */
+
+extern void Bgm_TrackSet(s32 bgmIdx);
+
+static void (*s_bossBgmOrig)(bool);
+static int    s_finale;
+static int    s_finaleStep;
+static int    s_finaleFrames;
+
+static void Pc_Rando_BossBgm(bool arg0)
+{
+    if (!s_finale)
+    {
+        if (s_bossBgmOrig != NULL)
+            s_bossBgmOrig(arg0);
+        return;
+    }
+    switch (s_finaleStep)
+    {
+        case 0:
+            SD_Call(18); /* Sd_StopBgmTaskAdd */
+            Bgm_AllLayersMute();
+            s_finaleStep   = 1;
+            s_finaleFrames = 0;
+            break;
+        case 1:
+            if (++s_finaleFrames < 45 || Sd_AudioStreamingCheck() || Fs_QueueGetLength() > 0 || func_80045BC8() != 0)
+                break;
+            Bgm_TrackSet(FINALE_TRACK);
+            s_finaleStep = 2;
+            break;
+        default:
+            Bgm_Update(BgmFlag_Layer1 | BgmFlag_Layer2 | BgmFlag_Layer3 | BgmFlag_Layer4 |
+                       BgmFlag_Layer5 | BgmFlag_Layer6 | BgmFlag_Layer7 | BgmFlag_KeepAlive,
+                       Q12(240.0f), NULL);
+            break;
+    }
+}
+
+static void boss_install(void)
+{
+    const s_EventData* src = g_pMapOverlayHeader->mapEvents;
+    int i, n = 0;
+
+    if (src == NULL)
+        return;
+    for (i = 0; i < RANDO_MAX_EVENTS - 1; i++)
+    {
+        const s_EventData* e = &src[i];
+        if (e->triggerType == TriggerType_EndOfArray)
+            break;
+        if (e->requiredEventFlag >= FLAG_BOSS_DEAD && e->requiredEventFlag <= FLAG_ENDING_LAST)
+            continue;
+        s_events[n++] = *e;
+    }
+    s_events[n].triggerType = TriggerType_EndOfArray;
+    s_run.doorCount = 0;
+
+    s_hdr            = *g_pMapOverlayHeader;
+    s_hdr.mapEvents  = s_events;
+    s_bossBgmOrig    = s_hdr.bgmEvent;
+    s_hdr.bgmEvent   = Pc_Rando_BossBgm;
+    s_finale         = 0;
+    s_finaleStep     = 0;
+    g_pMapOverlayHeader = &s_hdr;
+    SH_LOG("[RANDO] boss map: %d rows, the story's ending rows left out", n);
+}
+
+int Pc_Rando_BossDead(void)
+{
+    return Pc_Rando_Active() && s_run.mapIdx == RANDO_BOSS_MAP && g_SavegamePtr != NULL &&
+           Savegame_EventFlagGet(FLAG_BOSS_DEAD);
+}
+
+void Pc_Rando_FinaleSet(int on)
+{
+    if (on && !s_finale)
+        s_finaleStep = 0;
+    s_finale = on;
+}
+
+int Pc_Rando_RunSeconds(void)
+{
+    return (g_SavegamePtr != NULL) ? (int)((u32)g_SavegamePtr->gameplayTimer >> 12) : 0;
 }
 
 void Pc_Rando_OnMapLoad(s32 mapIdx)
@@ -1267,6 +1568,8 @@ void Pc_Rando_OnMapLoad(s32 mapIdx)
     {
         apply_ending();
         s_run.mapIdx = mapIdx;
+        if (s_netArmed)
+            boss_install();
         return;
     }
 
@@ -1291,8 +1594,10 @@ void Pc_Rando_OnMapLoad(s32 mapIdx)
         s_run.areasEntered++;
 
         /* Fresh roll on every entry, so the pickups this area already gave up come
-         * back (see pickups_rearm). */
-        pickups_rearm(mapIdx);
+         * back (see pickups_rearm). Not in a room: a map there is the same for
+         * the whole run, and the pickup flags are everyone's. */
+        if (!s_netArmed)
+            pickups_rearm(mapIdx);
     }
 
     /* Game_NpcRoomInitSpawn only considers a spawn row whose per-map "still alive"
@@ -1301,7 +1606,10 @@ void Pc_Rando_OnMapLoad(s32 mapIdx)
      * not on the placement frame: GameBoot_InGameInit runs its own spawn pass in
      * between, and on a miniboss map that pass spawns the boss and sets its session
      * bit -- clearing it afterwards would re-arm the row and spawn a second boss. */
-    g_SavegamePtr->ovlEnemyStates[mapIdx] = NO_VALUE;
+    /* In a room the kills are the party's and a map keeps them for the run (a
+     * new game starts with every row alive). */
+    if (!s_netArmed)
+        g_SavegamePtr->ovlEnemyStates[mapIdx] = NO_VALUE;
     g_SysWork.field_228C[0] = 0;
 
     /* Copy from whatever header is live: on a localized build lang_text.c has
@@ -1334,12 +1642,21 @@ void Pc_Rando_OnMapLoad(s32 mapIdx)
 
     build_event_funcs(srcEvents, srcFuncs);
     build_messages(mapIdx, srcMsgs);
+    if (s_netArmed)
+        rnd_seed_map(mapIdx, RANDO_STREAM_DOORS);
     build_events(srcEvents, mapIdx);
 
-    /* Re-arm a miniboss so it can be fought again on a later visit. */
+    /* Re-arm a miniboss so it can be fought again on a later visit. In a room
+     * its flags are shared and it is fought once: a second visit walks through
+     * the empty arena to its exit. */
     {
         const s_RandoMiniboss* mb = miniboss_info(mapIdx);
-        if (mb != NULL)
+        if (mb != NULL && s_netArmed)
+        {
+            if (mb->armFlag != 0 && !Savegame_EventFlagGet(mb->deadFlag))
+                Savegame_EventFlagSet(mb->armFlag);
+        }
+        else if (mb != NULL)
         {
             int i;
             for (i = 0; i < (int)ARRAY_SIZE(mb->clearFlags); i++)
@@ -1566,10 +1883,26 @@ void Pc_Rando_GiveItem(int itemId, int count)
         Inventory_AddSpecialItem((u8)itemId, (u8)count);
 }
 
-void Pc_Rando_OnNewGame(void)
+static void pools_build(void)
 {
-    if (!s_enabled)
-        return;
+    int i;
+
+    s_nAreas = 0;
+    for (i = 0; i < N_AREA_TABLE; i++)
+        if (g_RandoConfig.areaMask & (1 << RANDO_AREA_TABLE[i].bit))
+            s_areas[s_nAreas++] = RANDO_AREA_TABLE[i].mapIdx;
+    if (s_nAreas == 0)
+        s_areas[s_nAreas++] = RANDO_START_MAP;
+
+    s_nMinis = 0;
+    for (i = 0; i < (int)ARRAY_SIZE(RANDO_MINIBOSS_MAPS); i++)
+        if (g_RandoConfig.minibossMask & (1 << i))
+            s_minis[s_nMinis++] = RANDO_MINIBOSS_MAPS[i];
+}
+
+static void run_start(void)
+{
+    extern int g_PcUnlimitedEnemies;
 
     memset(&s_run, 0, sizeof(s_run));
     s_run.running      = 1;
@@ -1578,24 +1911,188 @@ void Pc_Rando_OnNewGame(void)
     s_run.mapIdx       = RANDO_START_MAP;
     s_run.entryPending = 1; /* the map load that follows is area 1 */
     s_pickupCount      = 0;
+    s_stage            = 0;
+    s_endingPick       = 0;
 
-    SH_LOG("[RANDO] run started (seed %u)", s_rng);
+    pools_build();
+
+    s_rng      = s_seed ? s_seed : 0x9E3779B9u;
+    s_rngLocal = ((u32)time(NULL) * 2654435761u) | 1u;
+
+    /* Big areas place up to the monster cap; the map's own per-room concurrent
+     * cap (often 6) would otherwise stop most of them from spawning. */
+    if (s_savedUnlimited < 0)
+        s_savedUnlimited = g_PcUnlimitedEnemies;
+    g_PcUnlimitedEnemies = 1;
+
+    SH_LOG("[RANDO] run started (seed %u%s, %d areas, %d minibosses)", s_seed,
+           s_netArmed ? ", multiplayer" : "", s_nAreas, s_nMinis);
+}
+
+void Pc_Rando_OnNewGame(void)
+{
+    if (!s_enabled && !s_netArmed)
+        return;
+
+    if (!s_netArmed)
+    {
+        s_seed = (u32)g_RandoConfig.seed;
+        if (s_seed == 0)
+        {
+            /* From the wall clock, so a run differs every time. */
+            s_seed = ((u32)time(NULL) * 2654435761u) % 99999999u + 1u;
+        }
+    }
+    run_start();
+}
+
+/* ------------------------------------------------------------- multiplayer */
+
+unsigned int Pc_Rando_NewSeed(void)
+{
+    static u32 salt;
+    salt += 0x9E3779B9u;
+    return (((u32)time(NULL) ^ salt) * 2654435761u) % 99999999u + 1u;
+}
+
+void Pc_Rando_NetArm(unsigned int seed)
+{
+    s_netArmed = 1;
+    s_seed     = seed ? seed : Pc_Rando_NewSeed();
+}
+
+void Pc_Rando_NetJoin(unsigned int seed, int stage, int endingPick)
+{
+    /* A guest arriving by Teleport to Host goes through the title again with
+     * its run still live: the same seed is the same run. */
+    if (s_netArmed && s_run.running && s_seed == seed)
+        return;
+    s_netArmed = 1;
+    s_seed     = seed;
+    run_start();
+    s_stage      = stage;
+    s_endingPick = endingPick;
+}
+
+void Pc_Rando_NetEnd(void)
+{
+    extern int g_PcUnlimitedEnemies;
+
+    if (!s_netArmed)
+        return;
+    s_netArmed    = 0;
+    s_run.running = 0;
+    s_stage       = 0;
+    if (s_savedUnlimited >= 0)
+    {
+        g_PcUnlimitedEnemies = s_savedUnlimited;
+        s_savedUnlimited     = -1;
+    }
+    SH_LOG("[RANDO] multiplayer run over");
+}
+
+unsigned int Pc_Rando_Seed(void)  { return s_seed; }
+int          Pc_Rando_Stage(void) { return s_stage; }
+int          Pc_Rando_StartMap(void) { return RANDO_START_MAP; }
+
+/* The party has entered enough areas (or the host changed the ending): from
+ * now on every door leads to the boss, the ones of the map we stand in too. */
+void Pc_Rando_NetSetStage(int stage, int endingPick)
+{
+    int i;
+
+    s_endingPick = endingPick;
+    if (!s_netArmed || stage == s_stage)
+        return;
+    s_stage = stage;
+    if (stage < 1 || !Pc_Rando_Active() || !s_run.headerInstalled || miniboss_info(s_run.mapIdx) != NULL)
+        return;
+    for (i = 0; i < s_run.doorCount; i++)
+    {
+        s_RandoDoor* d = &s_doors[i];
+        if (d->scripted)
+            continue;
+        d->kind       = DOOR_BOSS;
+        d->destMap    = RANDO_BOSS_MAP;
+        d->arrivalIdx = 0;
+        if (i != s_run.entryDoor)
+            door_write_event(&s_events[d->eventIdx], d);
+    }
+    SH_LOG("[RANDO] the way to the boss is open (%d doors here)", s_run.doorCount);
+}
+
+void Pc_Rando_Stats(int* kills, int* items, int* damageHp, int* areas, int* score)
+{
+    int on = Pc_Rando_Active();
+    if (kills)    *kills    = on ? s_run.kills : 0;
+    if (items)    *items    = on ? s_run.itemsTaken : 0;
+    if (damageHp) *damageHp = on ? (int)((u32)s_run.damageTaken >> 12) : 0;
+    if (areas)    *areas    = on ? s_run.areasEntered : 0;
+    if (score)    *score    = on ? rando_score() : 0;
+}
+
+/* 0 = not a randomizer door, 1 = an ordinary one, 2 = one that leads to a
+ * miniboss or the boss (the party goes through those together). */
+int Pc_Rando_DoorClass(const s_EventData* evt)
+{
+    int i;
+    if (!Pc_Rando_Active() || !s_run.headerInstalled || evt < &s_events[0] || evt >= &s_events[RANDO_MAX_EVENTS])
+        return 0;
+    for (i = 0; i < s_run.doorCount; i++)
+    {
+        if (&s_events[s_doors[i].eventIdx] == evt)
+            return (s_doors[i].kind == DOOR_MINIBOSS || s_doors[i].kind == DOOR_BOSS) ? 2 : 1;
+    }
+    return 0;
+}
+
+/* The start loadout's gun (game_boot.c writes Handgun + 15 into items[3]/[4]). */
+void Pc_Rando_StartLoadout(void* itemsVoid)
+{
+    s_InventoryItem* items = (s_InventoryItem*)itemsVoid;
+    int pick;
+
+    if (!Pc_Rando_Active())
+        return;
+    pick = g_RandoConfig.starterWeapon;
+    if (pick == RANDO_START_RANDOM)
+    {
+        u32 h = s_seed * 0x9E3779B1u ^ 0x51ED270Bu;
+        h ^= h >> 15;
+        pick = (int)(h % 3u);
+    }
+    switch (pick)
+    {
+        case RANDO_START_SHOTGUN:
+            items[3].id_0 = InvItemId_Shotgun;       items[3].count_1 = SHOTGUN_AMMO_PICKUP_ITEM_COUNT;
+            items[4].id_0 = InvItemId_ShotgunShells; items[4].count_1 = (u8)(SHOTGUN_AMMO_PICKUP_ITEM_COUNT * 2);
+            g_SavegamePtr->equippedWeapon = InvItemId_Shotgun;
+            break;
+        case RANDO_START_RIFLE:
+            items[3].id_0 = InvItemId_HuntingRifle;  items[3].count_1 = RIFLE_AMMO_PICKUP_ITEM_COUNT;
+            items[4].id_0 = InvItemId_RifleShells;   items[4].count_1 = (u8)(RIFLE_AMMO_PICKUP_ITEM_COUNT * 2);
+            g_SavegamePtr->equippedWeapon = InvItemId_HuntingRifle;
+            break;
+        case RANDO_START_MELEE:
+            items[3].id_0 = InvItemId_SteelPipe;     items[3].count_1 = 1;
+            items[4].id_0 = InvItemId_HealthDrink;   items[4].count_1 = 2;
+            g_SavegamePtr->equippedWeapon = InvItemId_SteelPipe;
+            break;
+        default:
+            break; /* the Handgun and its rounds are already there */
+    }
 }
 
 void Pc_Rando_Init(void)
 {
+    /* Load the run's tunables from gamedata/randomizer.cfg (defaults stand if the
+     * file doesn't exist yet). Always: a room's host sets a run up from the
+     * multiplayer menu whatever the config key says. */
+    Pc_RandoConfig_Load();
+
     s_enabled = g_PcConfig.randomizer != 0;
     if (!s_enabled)
         return;
-
-    /* Load the run's tunables from gamedata/randomizer.cfg (defaults stand if the
-     * file doesn't exist yet). */
-    Pc_RandoConfig_Load();
-
-    /* Seeded from the wall clock so a run differs every time. */
-    s_rng = (u32)time(NULL) * 2654435761u;
-    if (s_rng == 0)
-        s_rng = 0x9E3779B9u;
 
     /* The mode always opens in map2_s04, so the launcher's Level dropdown is
      * greyed out and this simply overrides whatever the config carried. */

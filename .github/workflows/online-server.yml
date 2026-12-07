@@ -98,7 +98,7 @@ jobs:
           # Each pass gets a fresh server and marker store: the test inspects the
           # first marker on a map and expects its own.
           for MODE in udp ws; do
-            rm -f "$RUNNER_TEMP/selftest.db" "$RUNNER_TEMP/selftest.db.v1" "$RUNNER_TEMP/admin.key" "$RUNNER_TEMP/sh_master.log"*
+            rm -f "$RUNNER_TEMP/selftest.db" "$RUNNER_TEMP/selftest.db.v1" "$RUNNER_TEMP/selftest.db.votes" "$RUNNER_TEMP/selftest.db.scores" "$RUNNER_TEMP/admin.key" "$RUNNER_TEMP/sh_master.log"*
             "$S" --no-update-check -p 27899 --ws 27900 --admin 27898 -d "$RUNNER_TEMP/selftest.db" -i 100 --max 128 > "$RUNNER_TEMP/server-$MODE.log" 2>&1 &
             SRV=$!
             sleep 1

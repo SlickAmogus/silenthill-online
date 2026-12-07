@@ -288,6 +288,9 @@ int  ShSession_TakeWorldRequest(void);
 /* The host's savegame that came with the last world request: 1 and a copy
  * in `out` when one arrived (len must match what the host sent). */
 int  ShSession_TakeWorldSave(void* out, int len);
+/* The bytes the host sent after its savegame in the S_WORLD just taken (the
+ * game mode's block). Returns their count, 0 if none. */
+int  ShSession_TakeWorldExtra(void* out, int cap);
 
 /* Co-op shared items. The game thread notices a local pickup and queues it here;
  * the worker broadcasts it (reliable) to every other member. On the other end the

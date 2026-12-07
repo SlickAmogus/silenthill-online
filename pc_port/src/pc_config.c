@@ -1131,6 +1131,10 @@ void PcConfig_Load(const char* path)
             int v = atoi(value);
             g_PcConfig.onlineSyncConsumables = (v < 0) ? 0 : (v > 2 ? 2 : v);
         }
+        else if (strcmp(key, "online_gamemode") == 0)
+        {
+            g_PcConfig.onlineGameMode = (atoi(value) == 1) ? 1 : 0;
+        }
         else if (strcmp(key, "online_difficulty") == 0)
         {
             int v = atoi(value);
