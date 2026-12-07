@@ -46,6 +46,7 @@ static const char* Rando_MemberName(unsigned long long id)
 }
 extern const char* ShNet_LocalName(void);
 extern void        ShNet_PostLocalEvent(const char* line);
+extern int         ShNet_WorldConnected(void);
 
 static unsigned int  s_tellMs;
 static unsigned int  s_scoreMs;
@@ -77,8 +78,8 @@ static int             s_viewN;
 static unsigned int    s_finaleMs;
 static ShNetRandoScore s_final[SHSESSION_MAX_MEMBERS + 1];
 static int             s_finalN;
-/* Our score on the server's leaderboard: 0 not sent (no server), 1 waiting,
- * 2 placed, 3 not taken. */
+/* Our score on the server's leaderboard: 0 waiting for a line to the server,
+ * 1 sent, 2 placed, 3 not taken. */
 static int             s_rankState;
 static int             s_rankReq;
 static int             s_rankTries;
@@ -290,39 +291,82 @@ int ShNetRando_TeamScore(void)
     return t;
 }
 
-/* Our own row goes to the leaderboard once the table stands still; asked
- * again a few times if no answer comes (the server keeps one copy of a run). */
+/* Our own row goes to the leaderboard once the table stands still. A room
+ * that is not shown in the living world has no line to the server while its
+ * game runs, so the score waits here and goes out when there is one (back at
+ * the title at the latest); asked again a few times if no answer comes (the
+ * server keeps one copy of a run). */
+static struct
+{
+    int          active, players, score, team, kills, items, areas, flags;
+    unsigned int seed, seconds, cfg;
+} s_pend;
+
 static void Rando_RankTick(unsigned int now)
+{
+    const ShNetRandoScore* me = &s_final[0];
+    unsigned char          cfg[RANDO_CONFIG_WIRE_MAX];
+    unsigned int           h = 2166136261u;
+    int                    i, n;
+
+    if (s_finalN <= 0 || s_rankTries != 0 || s_pend.active) return;
+    n = Pc_RandoConfig_Pack(cfg, (int)sizeof(cfg));
+    for (i = 0; i < n; i++) h = (h ^ cfg[i]) * 16777619u;
+    memset(&s_pend, 0, sizeof(s_pend));
+    s_pend.active  = 1;
+    s_pend.players = s_finalN;
+    s_pend.score   = me->score;
+    s_pend.team    = ShNetRando_FinalTeam();
+    s_pend.kills   = me->kills;
+    s_pend.items   = me->items;
+    s_pend.areas   = me->areas;
+    s_pend.flags   = ShSession_IsHost() ? 2 : 0;
+    s_pend.seed    = s_finalSeed;
+    s_pend.seconds = (unsigned int)s_finalSeconds;
+    s_pend.cfg     = h;
+    s_rankReq      = (int)((now >> 4) & 0x7FFF) | 1;
+    s_rankState    = 0;
+    s_rankTries    = 0;
+    s_rankSentMs   = 0;
+}
+
+static void Rando_PendTick(unsigned int now)
 {
     int          req, taken;
     unsigned int rank, total;
 
     while (ShNet_TakeScoreAck(&req, &taken, &rank, &total))
     {
-        if (s_rankState == 1 && req == s_rankReq)
+        if (s_pend.active && req == s_rankReq)
         {
-            s_rankState = taken ? 2 : 3;
-            s_rank      = rank;
-            s_rankTotal = total;
+            char line[96];
+            s_pend.active = 0;
+            s_rankState   = taken ? 2 : 3;
+            s_rank        = rank;
+            s_rankTotal   = total;
             SH_DBG("[RANDO] leaderboard: %s (place %u of %u)", taken ? "placed" : "not taken", rank, total);
+            if (taken && !s_finaleMs)
+            {
+                snprintf(line, sizeof(line), "Leaderboard: your run placed %u of %u", rank, total);
+                ShNet_PostLocalEvent(line);
+            }
         }
     }
-    if (s_finalN <= 0 || s_rankState >= 2) return;
-    if (s_rankState == 0 && s_rankTries > 0) return; /* no server */
-    if (s_rankTries == 0 || (now - s_rankSentMs > 4000u && s_rankTries < 4))
+    if (!s_pend.active || !ShNet_WorldConnected()) return;
+    if (s_rankTries >= 6)
     {
-        const ShNetRandoScore* me = &s_final[0];
-        unsigned char          cfg[RANDO_CONFIG_WIRE_MAX];
-        unsigned int           h = 2166136261u;
-        int                    i, n = Pc_RandoConfig_Pack(cfg, (int)sizeof(cfg));
-        for (i = 0; i < n; i++) h = (h ^ cfg[i]) * 16777619u;
-        if (s_rankTries == 0) s_rankReq = (int)((now >> 4) & 0x7FFF) | 1;
+        s_pend.active = 0; /* a server with no leaderboard */
+        return;
+    }
+    if (s_rankSentMs == 0 || now - s_rankSentMs > 4000u)
+    {
         s_rankTries++;
-        s_rankSentMs = now;
-        s_rankState  = ShNet_SubmitScore(s_rankReq, SHNET_MODE_RANDOMIZER, s_finalN, s_finalSeed, me->score,
-                                         ShNetRando_FinalTeam(), (unsigned int)s_finalSeconds, me->kills, me->items,
-                                         me->areas, ShSession_IsHost() ? 2 : 0, h)
-                           ? 1 : 0;
+        s_rankSentMs = now | 1u;
+        if (ShNet_SubmitScore(s_rankReq, SHNET_MODE_RANDOMIZER, s_pend.players, s_pend.seed, s_pend.score, s_pend.team,
+                              s_pend.seconds, s_pend.kills, s_pend.items, s_pend.areas, s_pend.flags, s_pend.cfg))
+        {
+            s_rankState = 1;
+        }
     }
 }
 
@@ -363,6 +407,8 @@ void ShNetRando_FinalePad(int confirm)
 void ShNetRando_Tick(int inGame)
 {
     unsigned int now = ShNetPlat_Millis();
+
+    Rando_PendTick(now);
 
     /* Back at the title by any road: the screen does not follow. */
     if (!inGame && s_finaleMs != 0 && g_GameWork.gameState == GameState_MainMenu)
@@ -411,6 +457,7 @@ void ShNetRando_Tick(int inGame)
         s_finalN     = s_viewN;
         s_rankState  = 0;
         s_rankTries  = 0;
+        s_pend.active = 0;
     }
     else if (s_finaleMs != 0)
     {

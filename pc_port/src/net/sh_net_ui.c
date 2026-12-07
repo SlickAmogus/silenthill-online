@@ -2757,7 +2757,7 @@ static void Nu_DrawFinale(int px)
         if (st == 2)      snprintf(line, sizeof(line), "Leaderboard: place %u of %u", rank, total);
         else if (st == 1) snprintf(line, sizeof(line), "Leaderboard: sending...");
         else if (st == 3) snprintf(line, sizeof(line), "Leaderboard: this score was not taken");
-        else              snprintf(line, sizeof(line), "Leaderboard: not connected to a server");
+        else              snprintf(line, sizeof(line), "Leaderboard: your score posts when you are back on the server");
         Nu_DrawTextCentered(line, cx, H * 0.82f, px, 0.70f, 0.72f, 0.78f, 1.0f);
     }
     if (ShNetRando_FinaleReady() && ((int)(t * 1.6f) & 1))
