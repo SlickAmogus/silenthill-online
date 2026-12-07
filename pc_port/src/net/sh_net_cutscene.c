@@ -1560,9 +1560,62 @@ static void Cut_StrandCheck(unsigned int now)
     }
 }
 
+/* The elevator's "I am in the car, it stands at floor N" flags (212 to 215)
+ * are set by the door row that lets a player in and cleared only by the
+ * panel's own script. A player who leaves the car any other way (taken along
+ * by a partner's ride, a teleport, a scene, a respawn) keeps the flag, and it
+ * is that floor's door AND call panel's disabled flag: both go dead for them,
+ * and with no stairs in Nowhere that is the end of the run. It is saved too,
+ * so this also runs with no session, to mend a save that already has it. */
+#define CUT_ELEV_CAR_NEAR Q12(10.0f) /* the car is 40 m or more from every landing */
+#define CUT_ELEV_HEAL_MS  1000u
+
+static void Cut_ElevatorHeal(unsigned int now)
+{
+    static unsigned int   s_sinceMs;
+    const s_SubCharacter* me = &g_SysWork.playerWork.player;
+    int                   i, set = 0, car = -1;
+
+    if (g_GameWork.gameState == GameState_InGame && g_SysWork.sysState == SysState_Gameplay &&
+        g_MapOverlayHdr.mapEvents != NULL && g_MapOverlayHdr.mapPoints != NULL)
+    {
+        for (i = EventFlag_212; i <= EventFlag_215; i++) set |= Savegame_EventFlagGet(i) != 0;
+    }
+    if (set)
+    {
+        for (i = 0; i < 256 && g_MapOverlayHdr.mapEvents[i].triggerType != NO_VALUE; i++)
+        {
+            const s_EventData* r = &g_MapOverlayHdr.mapEvents[i];
+            if (r->sysState == SysState_LoadRoom && r->triggerType != TriggerType_None &&
+                r->disabledEventFlag >= EventFlag_212 && r->disabledEventFlag <= EventFlag_215)
+            {
+                car = r->eventParam;
+                break;
+            }
+        }
+    }
+    if (car < 0 || (ABS(me->position.vx - g_MapOverlayHdr.mapPoints[car].positionX) <= CUT_ELEV_CAR_NEAR &&
+                    ABS(me->position.vz - g_MapOverlayHdr.mapPoints[car].positionZ) <= CUT_ELEV_CAR_NEAR))
+    {
+        s_sinceMs = 0;
+        return;
+    }
+    if (s_sinceMs == 0)
+    {
+        s_sinceMs = now ? now : 1;
+        return;
+    }
+    if (now - s_sinceMs < CUT_ELEV_HEAL_MS) return; /* not the frame of the door's own load */
+    for (i = EventFlag_212; i <= EventFlag_215; i++) Savegame_EventFlagClear(i);
+    s_sinceMs = 0;
+    SH_DBG("[CUTSCENE] map %d: out of the elevator car with its in-car flag still set; cleared", (int)g_SavegamePtr->mapIdx);
+}
+
 void ShNetCut_Tick(void)
 {
     const unsigned int now = ShNetPlat_Millis();
+
+    Cut_ElevatorHeal(now);
 
     if (!Cut_Coop())
     {
