@@ -115,6 +115,26 @@ typedef struct
     int          room, roomCount, roomMax;
 } ShNetLookup;
 
+/* The game modes' leaderboard on the living world's server. */
+typedef struct
+{
+    char         name[SHNET_NAME_MAX];
+    int          score, team, players;
+    unsigned int seed, seconds, unixTime;
+} ShNetScoreRow;
+typedef struct
+{
+    int           req, board, page, more, count;
+    unsigned int  total;
+    ShNetScoreRow rows[SHNET_SCORES_PER_PAGE];
+} ShNetScorePage;
+/* 1 when queued (0: not connected to a server). The answers come back by req. */
+int ShNet_SubmitScore(int req, int mode, int players, unsigned int seed, int score, int team, unsigned int seconds,
+                      int kills, int items, int areas, int flags, unsigned int settingsHash);
+int ShNet_TakeScoreAck(int* req, int* taken, unsigned int* rank, unsigned int* total);
+int ShNet_RequestScores(int req, int board, int page);
+int ShNet_TakeScorePage(ShNetScorePage* out);
+
 /* A private message, either way (SHNET_PM_*). */
 typedef struct
 {

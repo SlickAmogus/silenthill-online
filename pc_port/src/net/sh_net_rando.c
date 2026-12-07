@@ -77,9 +77,19 @@ static int             s_viewN;
 static unsigned int    s_finaleMs;
 static ShNetRandoScore s_final[SHSESSION_MAX_MEMBERS + 1];
 static int             s_finalN;
+/* Our score on the server's leaderboard: 0 not sent (no server), 1 waiting,
+ * 2 placed, 3 not taken. */
+static int             s_rankState;
+static int             s_rankReq;
+static int             s_rankTries;
+static unsigned int    s_rankSentMs;
+static unsigned int    s_rank, s_rankTotal;
 static unsigned int    s_finalSeed;
 static int             s_finalSeconds;
 static int             s_finalEnding;
+
+static void Rando_RankTick(unsigned int now);
+int         ShNetRando_FinalTeam(void);
 
 static void Rando_RestoreOwn(void)
 {
@@ -280,6 +290,49 @@ int ShNetRando_TeamScore(void)
     return t;
 }
 
+/* Our own row goes to the leaderboard once the table stands still; asked
+ * again a few times if no answer comes (the server keeps one copy of a run). */
+static void Rando_RankTick(unsigned int now)
+{
+    int          req, taken;
+    unsigned int rank, total;
+
+    while (ShNet_TakeScoreAck(&req, &taken, &rank, &total))
+    {
+        if (s_rankState == 1 && req == s_rankReq)
+        {
+            s_rankState = taken ? 2 : 3;
+            s_rank      = rank;
+            s_rankTotal = total;
+            SH_DBG("[RANDO] leaderboard: %s (place %u of %u)", taken ? "placed" : "not taken", rank, total);
+        }
+    }
+    if (s_finalN <= 0 || s_rankState >= 2) return;
+    if (s_rankState == 0 && s_rankTries > 0) return; /* no server */
+    if (s_rankTries == 0 || (now - s_rankSentMs > 4000u && s_rankTries < 4))
+    {
+        const ShNetRandoScore* me = &s_final[0];
+        unsigned char          cfg[RANDO_CONFIG_WIRE_MAX];
+        unsigned int           h = 2166136261u;
+        int                    i, n = Pc_RandoConfig_Pack(cfg, (int)sizeof(cfg));
+        for (i = 0; i < n; i++) h = (h ^ cfg[i]) * 16777619u;
+        if (s_rankTries == 0) s_rankReq = (int)((now >> 4) & 0x7FFF) | 1;
+        s_rankTries++;
+        s_rankSentMs = now;
+        s_rankState  = ShNet_SubmitScore(s_rankReq, SHNET_MODE_RANDOMIZER, s_finalN, s_finalSeed, me->score,
+                                         ShNetRando_FinalTeam(), (unsigned int)s_finalSeconds, me->kills, me->items,
+                                         me->areas, ShSession_IsHost() ? 2 : 0, h)
+                           ? 1 : 0;
+    }
+}
+
+int ShNetRando_FinalRank(unsigned int* rank, unsigned int* total)
+{
+    if (rank)  *rank  = s_rank;
+    if (total) *total = s_rankTotal;
+    return s_rankState;
+}
+
 int ShNetRando_FinaleActive(void) { return s_finaleMs != 0; }
 unsigned int ShNetRando_FinaleAge(void) { return s_finaleMs ? ShNetPlat_Millis() - s_finaleMs : 0; }
 int ShNetRando_FinaleReady(void) { return s_finaleMs != 0 && ShNetRando_FinaleAge() >= FINALE_READY_MS; }
@@ -355,7 +408,13 @@ void ShNetRando_Tick(int inGame)
     if (s_finaleMs != 0 && (now - s_finaleMs < FINALE_SETTLE_MS || s_finalN == 0))
     {
         memcpy(s_final, s_view, sizeof(s_view[0]) * (size_t)s_viewN);
-        s_finalN = s_viewN;
+        s_finalN     = s_viewN;
+        s_rankState  = 0;
+        s_rankTries  = 0;
+    }
+    else if (s_finaleMs != 0)
+    {
+        Rando_RankTick(now);
     }
 
     if (ShSession_IsHost())

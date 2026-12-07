@@ -2750,6 +2750,16 @@ static void Nu_DrawFinale(int px)
             }
         }
     }
+    if (t > 8.0f)
+    {
+        unsigned int rank = 0, total = 0;
+        const int    st   = ShNetRando_FinalRank(&rank, &total);
+        if (st == 2)      snprintf(line, sizeof(line), "Leaderboard: place %u of %u", rank, total);
+        else if (st == 1) snprintf(line, sizeof(line), "Leaderboard: sending...");
+        else if (st == 3) snprintf(line, sizeof(line), "Leaderboard: this score was not taken");
+        else              snprintf(line, sizeof(line), "Leaderboard: not connected to a server");
+        Nu_DrawTextCentered(line, cx, H * 0.82f, px, 0.70f, 0.72f, 0.78f, 1.0f);
+    }
     if (ShNetRando_FinaleReady() && ((int)(t * 1.6f) & 1))
     {
         Nu_DrawTextCentered("Press Confirm to return to the title", cx, H * 0.90f, px, 0.80f, 0.78f, 0.70f, 1.0f);

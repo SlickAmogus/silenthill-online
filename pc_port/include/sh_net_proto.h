@@ -203,8 +203,31 @@ enum
                                    * S->C  u32 other, u16 otherTag, u8 SHNET_PM_*, u8 SHNET_RF_*, u32 otherToken,
                                    *       name[SHNET_NAME_MAX] (the other party), text[SHNET_CHAT_MAX] */
     SHNET_MSG_REPORT      = 0x6D, /* C->S  u32 who, reason[SHNET_REPORT_MAX]; answered with an EVENT */
-    SHNET_MSG_ROOM_BLOCKS = 0x6E  /* C->S  room host: u8 n, n x u32 address tokens it will not take in */
+    SHNET_MSG_ROOM_BLOCKS = 0x6E, /* C->S  room host: u8 n, n x u32 address tokens it will not take in */
+
+    /* The game modes' leaderboard. A score is a claim: the server never sees a
+     * game, so it only refuses the impossible (SHNET_SCORE_* limits) and keeps
+     * the name it knows the sender by. A server from before 2026-12-07 does
+     * not answer these. */
+    SHNET_MSG_SCORE_SUBMIT   = 0x70, /* C->S  u16 req, u8 mode (SHNET_MODE_*), u8 players, u32 seed, s32 score,
+                                      *       s32 team, u32 seconds, u16 kills, u16 items, u16 areas, u16 flags,
+                                      *       u32 settings hash */
+    SHNET_MSG_SCORE_ACK      = 0x71, /* S->C  u16 req, u8 taken, u8 pad, u32 rank (1 = best), u32 total */
+    SHNET_MSG_SCORE_LIST_REQ = 0x72, /* C->S  u16 req, u8 board (SHNET_BOARD_*), u8 page */
+    SHNET_MSG_SCORE_LIST     = 0x73  /* S->C  u16 req, u8 board, u8 page, u8 more, u8 count, u32 total, then count x
+                                      *       SHNET_SCORE_ENTRY: name[SHNET_NAME_MAX], s32 score, s32 team, u32 seed,
+                                      *       u32 seconds, u8 players, u8 pad, u16 pad, u32 unix time */
 };
+
+#define SHNET_MODE_RANDOMIZER 1
+#define SHNET_BOARD_ALL       0
+#define SHNET_BOARD_WEEK      1
+#define SHNET_SCORE_SUBMIT_LEN 32
+#define SHNET_SCORE_ENTRY     (SHNET_NAME_MAX + 4 + 4 + 4 + 4 + 4 + 4)
+#define SHNET_SCORES_PER_PAGE 10
+/* What the randomizer can award: 100 a kill and 50 a pickup, less penalties. */
+#define SHNET_SCORE_PER_KILL  100
+#define SHNET_SCORE_PER_ITEM  50
 
 #define SHNET_QUERY_MAX  (SHNET_NAME_MAX + 8)
 #define SHNET_REPORT_MAX 120

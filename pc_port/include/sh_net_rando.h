@@ -46,5 +46,7 @@ int  ShNetRando_FinalTeam(void);
 unsigned int ShNetRando_FinalSeed(void);
 int  ShNetRando_FinalSeconds(void);
 void ShNetRando_FinalePad(int confirm);
+/* Our place on the server's leaderboard: 0 no server, 1 waiting, 2 placed, 3 not taken. */
+int  ShNetRando_FinalRank(unsigned int* rank, unsigned int* total);
 
 #endif
