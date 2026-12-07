@@ -353,9 +353,7 @@ void Pc_ControlStyleUpdate(void)
         extern int ShNetVoice_MenuOpen(void);
         extern int Pc_LocMarker_WantsCursor(void);
         /* The voice wheel picks by pointer: the mouse is its while it is up. */
-        extern int g_PsyX_NoKeyboardMouse;
-        /* Split screen, Player 2's window: the mouse is Player 1's, never captured here. */
-        wantCapture = (!g_PsyX_NoKeyboardMouse && (g_DebugThirdPersonCam || g_DebugCamEnabled) && inGameplay &&
+        wantCapture = ((g_DebugThirdPersonCam || g_DebugCamEnabled) && inGameplay &&
                        !Pc_MouseCursor_PuzzleActive() && !ShNetVoice_MenuOpen() && !Pc_LocMarker_WantsCursor());
     }
 #if defined(SH_IOS) || defined(__ANDROID__) || defined(__EMSCRIPTEN__)

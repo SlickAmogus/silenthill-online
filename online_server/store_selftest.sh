@@ -39,7 +39,7 @@ run() {  # the server on whatever store is there
 }
 
 start() {  # start <store to begin from>
-    rm -f "$W/memos.db" "$W/memos.db.v1" "$W/memos.db.votes" "$W/memos.db.scores"
+    rm -f "$W/memos.db" "$W/memos.db.v1" "$W/memos.db.votes"
     cp "$1" "$W/memos.db"
     run
 }

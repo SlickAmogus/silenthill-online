@@ -53,7 +53,6 @@
 #include "sh_net_cutscene.h"
 #include "sh_net_voice.h"
 #include "sh_net_respawn.h" /* "YOU DIED / respawning in N" */
-#include "sh_net_rando.h"
 #include "pc_coop_menu.h"
 #include "pc_mouse_cursor.h"
 #include "pc_config.h"
@@ -2614,158 +2613,6 @@ static void Nu_DrawCoopMenu(int px)
     Nu_DrawCursor();
 }
 
-/* ------------------------------------------------------------------ */
-/* A game mode's results screen (the randomizer's finale)              */
-/* ------------------------------------------------------------------ */
-
-static float Nu_Frac(float v) { return v - floorf(v); }
-
-/* A number counting up to its value over 0.8 s from `start`, in a few steps
- * (every distinct string is a texture in the atlas). */
-static int Nu_CountUp(int value, float t, float start)
-{
-    float u = (t - start) / 0.8f;
-    int   step;
-    if (u >= 1.0f) return value;
-    if (u <= 0.0f) return 0;
-    step = (int)(u * 8.0f);
-    return (int)((float)value * (float)step / 8.0f);
-}
-
-static void Nu_DrawFinale(int px)
-{
-    static int  s_ticked;
-    const float t   = (float)ShNetRando_FinaleAge() / 1000.0f;
-    const float W   = s_vpW, H = s_vpH;
-    const float cx  = W * 0.5f;
-    const int   n   = ShNetRando_FinalCount();
-    const int   big = (int)((float)px * 2.2f);
-    const int   mid = (int)((float)px * 1.25f);
-    float       veil, y, rowH;
-    int         i, shown = 0;
-    char        line[96];
-
-    /* The world whites out, then settles under a dark veil. */
-    if (t < 1.2f)
-    {
-        Nu_FillPx(0, 0, W, H, 1.0f, 1.0f, 1.0f, t / 1.2f * 0.9f);
-        s_ticked = 0;
-        return;
-    }
-    veil = (t < 2.2f) ? (t - 1.2f) : 1.0f;
-    Nu_FillPx(0, 0, W, H, 1.0f, 1.0f, 1.0f, (1.0f - veil) * 0.9f);
-    Nu_FillPx(0, 0, W, H, 0.02f, 0.02f, 0.03f, veil * 0.84f);
-
-    /* Embers rising for as long as the screen is up. */
-    for (i = 0; i < 70; i++)
-    {
-        const float fi    = (float)i;
-        const float speed = 0.05f + 0.09f * Nu_Frac(fi * 0.137f);
-        const float yy    = H - Nu_Frac(Nu_Frac(fi * 0.917f) + t * speed) * H * 1.08f;
-        const float xx    = Nu_Frac(fi * 0.61803f) * W + sinf(t * 0.8f + fi) * H * 0.012f;
-        const float sz    = H * 0.0035f * (1.0f + Nu_Frac(fi * 0.33f) * 1.6f);
-        const float a     = veil * (0.20f + 0.55f * fabsf(sinf(t * 1.7f + fi * 2.1f)));
-        Nu_FillPx(xx, yy, sz, sz, 1.0f, 0.78f + 0.2f * Nu_Frac(fi * 0.21f), 0.35f, a);
-    }
-    /* A burst behind the title as it lands. */
-    if (t > 2.0f && t < 4.6f)
-    {
-        const float u = t - 2.0f;
-        for (i = 0; i < 48; i++)
-        {
-            const float fi  = (float)i;
-            const float ang = fi * (6.2831853f / 48.0f) + Nu_Frac(fi * 0.37f) * 0.4f;
-            const float v   = H * (0.22f + 0.38f * Nu_Frac(fi * 0.71f));
-            const float xx  = cx + cosf(ang) * v * u;
-            const float yy  = H * 0.17f + sinf(ang) * v * u * 0.6f + H * 0.16f * u * u;
-            const float sz  = H * 0.006f;
-            const float a   = 1.0f - u / 2.6f;
-            if ((i % 3) == 0)      Nu_FillPx(xx, yy, sz, sz, 1.0f, 0.95f, 0.85f, a);
-            else if ((i % 3) == 1) Nu_FillPx(xx, yy, sz, sz, 1.0f, 0.78f, 0.30f, a);
-            else                   Nu_FillPx(xx, yy, sz, sz, 0.85f, 0.25f, 0.20f, a);
-        }
-    }
-
-    if (t < 2.0f) return;
-    Nu_DrawTextCentered("RUN COMPLETE", cx, H * 0.10f, big, 1.0f, 0.84f, 0.42f, (t - 2.0f < 0.6f) ? (t - 2.0f) / 0.6f : 1.0f);
-    {
-        const int secs = ShNetRando_FinalSeconds();
-        snprintf(line, sizeof(line), "Randomizer   Seed %u   Time %d:%02d", ShNetRando_FinalSeed(), secs / 60, secs % 60);
-        if (t > 2.6f) Nu_DrawTextCentered(line, cx, H * 0.10f + (float)big * 1.25f, px, 0.78f, 0.76f, 0.70f, 1.0f);
-    }
-
-    /* The table: one player a beat. */
-    rowH = (float)px * 1.55f;
-    y    = H * 0.30f;
-    if (t > 3.0f)
-    {
-        const float x0 = W * 0.16f;
-        Nu_DrawText("Player", x0, y, px, 0.60f, 0.58f, 0.52f, 1.0f);
-        Nu_DrawTextRight("Kills", W * 0.50f, y, px, 0.60f, 0.58f, 0.52f, 1.0f);
-        Nu_DrawTextRight("Items", W * 0.60f, y, px, 0.60f, 0.58f, 0.52f, 1.0f);
-        Nu_DrawTextRight("Damage", W * 0.72f, y, px, 0.60f, 0.58f, 0.52f, 1.0f);
-        Nu_DrawTextRight("Score", W * 0.84f, y, px, 0.60f, 0.58f, 0.52f, 1.0f);
-        Nu_FillPx(x0, y + rowH * 0.85f, W * 0.68f, 1.0f, 0.45f, 0.44f, 0.40f, 0.6f);
-        for (i = 0; i < n; i++)
-        {
-            const ShNetRandoScore* r  = ShNetRando_Final(i);
-            const float            st = 3.4f + 0.7f * (float)i;
-            float                  c  = r->self ? 1.0f : 0.86f;
-            if (r == NULL || t < st) continue;
-            shown++;
-            y += rowH;
-            Nu_DrawText(r->name, x0, y, px, c, c, c * 0.92f, 1.0f);
-            snprintf(line, sizeof(line), "%d", Nu_CountUp(r->kills, t, st));
-            Nu_DrawTextRight(line, W * 0.50f, y, px, c, c, c, 1.0f);
-            snprintf(line, sizeof(line), "%d", Nu_CountUp(r->items, t, st));
-            Nu_DrawTextRight(line, W * 0.60f, y, px, c, c, c, 1.0f);
-            snprintf(line, sizeof(line), "%d", Nu_CountUp(r->damage, t, st));
-            Nu_DrawTextRight(line, W * 0.72f, y, px, c, c, c, 1.0f);
-            snprintf(line, sizeof(line), "%d", Nu_CountUp(r->score, t, st));
-            Nu_DrawTextRight(line, W * 0.84f, y, px, 1.0f, 0.84f, 0.42f, 1.0f);
-        }
-    }
-    /* A tick as each row lands, and one for the total. */
-    {
-        const float totalAt = 3.4f + 0.7f * (float)n + 0.4f;
-        int         beats   = shown + (t >= totalAt ? 1 : 0);
-        if (beats > s_ticked)
-        {
-            extern unsigned char Sd_PlaySfx(unsigned short sfxId, signed char balance, unsigned char vol);
-            Sd_PlaySfx(t >= totalAt ? 1307 /* Sfx_MenuConfirm */ : 1305 /* Sfx_MenuMove */, 0, 64);
-            s_ticked = beats;
-        }
-        if (t >= totalAt)
-        {
-            const int   team  = ShNetRando_FinalTeam();
-            const int   avg   = n > 0 ? team / n : 0;
-            const char* grade = avg >= 4000 ? "S" : avg >= 3000 ? "A" : avg >= 2000 ? "B" : avg >= 1000 ? "C" : "D";
-            y = H * 0.30f + rowH * (float)(n + 2);
-            snprintf(line, sizeof(line), "Team Score   %d", Nu_CountUp(team, t, totalAt));
-            Nu_DrawTextCentered(line, cx, y, mid, 1.0f, 0.84f, 0.42f, 1.0f);
-            if (t >= totalAt + 1.0f)
-            {
-                snprintf(line, sizeof(line), "Rank  %s", grade);
-                Nu_DrawTextCentered(line, cx, y + (float)mid * 1.5f, big, 1.0f, 0.95f, 0.80f, 1.0f);
-            }
-        }
-    }
-    if (t > 8.0f)
-    {
-        unsigned int rank = 0, total = 0;
-        const int    st   = ShNetRando_FinalRank(&rank, &total);
-        if (st == 2)      snprintf(line, sizeof(line), "Leaderboard: place %u of %u", rank, total);
-        else if (st == 1) snprintf(line, sizeof(line), "Leaderboard: sending...");
-        else if (st == 3) snprintf(line, sizeof(line), "Leaderboard: this score was not taken");
-        else              snprintf(line, sizeof(line), "Leaderboard: your score posts when you are back on the server");
-        Nu_DrawTextCentered(line, cx, H * 0.82f, px, 0.70f, 0.72f, 0.78f, 1.0f);
-    }
-    if (ShNetRando_FinaleReady() && ((int)(t * 1.6f) & 1))
-    {
-        Nu_DrawTextCentered("Press Confirm to return to the title", cx, H * 0.90f, px, 0.80f, 0.78f, 0.70f, 1.0f);
-    }
-}
-
 void ShNetUi_Draw(void)
 {
     GLint     vp[4];
@@ -2923,11 +2770,6 @@ void ShNetUi_Draw(void)
                             0.80f, 0.78f, 0.60f, 1.0f);
     }
 
-    if (ShNetRando_FinaleActive())
-    {
-        Nu_DrawFinale(px);
-    }
-    else
     /* Co-op death: no game over, a countdown instead. */
     if (ShNetRespawn_Active())
     {
