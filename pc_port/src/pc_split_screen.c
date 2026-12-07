@@ -82,6 +82,32 @@ static int          s_joinTries;
 static int          s_wasActive;
 static unsigned int s_nextParentCheckMs;
 
+/* The pointer is Player 1's. Player 2's window sits right beside this one
+ * and takes no mouse at all, so a pointer that wandered onto it and clicked
+ * handed it the keyboard focus and left Player 1 with a dead mouse. While
+ * this window has the focus the pointer stays inside it (mouse-look's own
+ * capture already does that; Alt+Tab still leaves). */
+static int s_pointerHeld;
+
+static void Split_HoldPointer(int on)
+{
+    extern void PsyX_UpdateMouseConfinement(void);
+    if (on)
+    {
+        SDL_Window* w = SDL_GetKeyboardFocus();
+        if (w == NULL || SDL_GetRelativeMouseMode() == SDL_TRUE) return;
+        if (SDL_GetWindowMouseGrab(w) != SDL_TRUE) SDL_SetWindowMouseGrab(w, SDL_TRUE);
+        s_pointerHeld = 1;
+    }
+    else if (s_pointerHeld)
+    {
+        SDL_Window* w = SDL_GetGrabbedWindow();
+        s_pointerHeld = 0;
+        if (w != NULL) SDL_SetWindowMouseGrab(w, SDL_FALSE);
+        PsyX_UpdateMouseConfinement(); /* back to the fullscreen rule */
+    }
+}
+
 int Pc_Split_Role(void)
 {
     return s_role;
@@ -457,6 +483,7 @@ void Pc_Split_Stop(void)
 {
     if (s_role != 1)
         return;
+    Split_HoldPointer(0);
     if (s_child)
     {
         /* Player 2's copy quits on its own when the room closes; it is killed
@@ -538,6 +565,7 @@ void Pc_Split_Tick(void)
             Pc_Split_Stop();
             return;
         }
+        Split_HoldPointer(1);
         if (ShSession_Active())
             s_sessionSeen = 1;
         else if (s_sessionSeen || (int)(now - s_hostWaitSince) > 15000)

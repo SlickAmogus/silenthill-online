@@ -124,6 +124,11 @@ static struct
     /* Social answers in: lookups and whispers, drained by sh_net_social.c. */
     ShNetLookup  lookIn[8];
     int          lookInHead, lookInTail;
+    /* The leaderboard's answers: the newest of each is all anyone asks for. */
+    ShNetScorePage scorePage;
+    int            scorePageFresh;
+    int            scoreAckReq, scoreAckTaken, scoreAckFresh;
+    unsigned int   scoreAckRank, scoreAckTotal;
     ShNetWhisper pmIn[16];
     int          pmInHead, pmInTail;
     unsigned int selfTag;
@@ -383,6 +388,31 @@ static void ShNetW_SendCmd(ShNetWorker* w, const ShNetCmd* c)
         ShnPutU16(buf, &off, c->w0);                /* request id */
         ShnPutU16(buf, &off, 0);
         ShnPutStr(buf, &off, c->str, SHNET_QUERY_MAX);
+        break;
+
+    case SHNET_MSG_SCORE_SUBMIT:
+    {
+        unsigned int seconds = 0, cfg = 0;
+        sscanf(c->str, "%u %u", &seconds, &cfg);    /* the two that had no field of their own */
+        ShnPutU16(buf, &off, c->w0);                /* request id */
+        ShnPutU8(buf, &off, (shn_u8)c->a);          /* mode */
+        ShnPutU8(buf, &off, (shn_u8)c->b);          /* players */
+        ShnPutU32(buf, &off, c->u0);                /* seed */
+        ShnPutS32(buf, &off, c->c);                 /* score */
+        ShnPutS32(buf, &off, c->d);                 /* team */
+        ShnPutU32(buf, &off, seconds);
+        ShnPutU16(buf, &off, c->w1);                /* kills */
+        ShnPutU16(buf, &off, c->w2);                /* items */
+        ShnPutU16(buf, &off, c->w3);                /* areas */
+        ShnPutU16(buf, &off, (shn_u16)c->s0);       /* flags */
+        ShnPutU32(buf, &off, cfg);
+        break;
+    }
+
+    case SHNET_MSG_SCORE_LIST_REQ:
+        ShnPutU16(buf, &off, c->w0);
+        ShnPutU8(buf, &off, (shn_u8)c->a);          /* board */
+        ShnPutU8(buf, &off, (shn_u8)c->b);          /* page */
         break;
 
     case SHNET_MSG_WHISPER:
@@ -1059,6 +1089,48 @@ static void ShNetW_Receive(ShNetWorker* w, unsigned int now)
                     s_sh.chatIn[s_sh.chatInHead].token = ShnGetU32(pay, &off);
                 }
                 s_sh.chatInHead = next;
+            }
+            break;
+        case SHNET_MSG_SCORE_ACK:
+            if (payLen >= 12)
+            {
+                int off = 0;
+                s_sh.scoreAckReq   = ShnGetU16(pay, &off);
+                s_sh.scoreAckTaken = ShnGetU8(pay, &off);
+                off++;
+                s_sh.scoreAckRank  = ShnGetU32(pay, &off);
+                s_sh.scoreAckTotal = ShnGetU32(pay, &off);
+                s_sh.scoreAckFresh = 1;
+            }
+            break;
+        case SHNET_MSG_SCORE_LIST:
+            if (payLen >= 10)
+            {
+                int             off = 0, i;
+                ShNetScorePage* sp  = &s_sh.scorePage;
+                memset(sp, 0, sizeof(*sp));
+                sp->req   = ShnGetU16(pay, &off);
+                sp->board = ShnGetU8(pay, &off);
+                sp->page  = ShnGetU8(pay, &off);
+                sp->more  = ShnGetU8(pay, &off);
+                sp->count = ShnGetU8(pay, &off);
+                sp->total = ShnGetU32(pay, &off);
+                if (sp->count > SHNET_SCORES_PER_PAGE) sp->count = SHNET_SCORES_PER_PAGE;
+                if (payLen < 10 + sp->count * SHNET_SCORE_ENTRY) sp->count = (payLen - 10) / SHNET_SCORE_ENTRY;
+                for (i = 0; i < sp->count; i++)
+                {
+                    ShNetScoreRow* r = &sp->rows[i];
+                    ShnGetStr(pay, &off, SHNET_NAME_MAX, r->name, SHNET_NAME_MAX);
+                    ShNet_SanitizeName(r->name);
+                    r->score    = ShnGetS32(pay, &off);
+                    r->team     = ShnGetS32(pay, &off);
+                    r->seed     = ShnGetU32(pay, &off);
+                    r->seconds  = ShnGetU32(pay, &off);
+                    r->players  = ShnGetU8(pay, &off);
+                    off += 3;
+                    r->unixTime = ShnGetU32(pay, &off);
+                }
+                s_sh.scorePageFresh = 1;
             }
             break;
         case SHNET_MSG_LOOKUP:
@@ -2137,6 +2209,72 @@ int ShNet_SendLookup(int req, const char* query)
     c.w0   = (unsigned short)req;
     SDL_strlcpy(c.str, query, SHNET_QUERY_MAX);
     return ShNet_QueueCmd(&c);
+}
+
+int ShNet_SubmitScore(int req, int mode, int players, unsigned int seed, int score, int team, unsigned int seconds,
+                      int kills, int items, int areas, int flags, unsigned int settingsHash)
+{
+    ShNetCmd c;
+    if (!s_enabled || !s_lock || !ShNet_WorldConnected()) return 0;
+    memset(&c, 0, sizeof(c));
+    c.kind = SHNET_MSG_SCORE_SUBMIT;
+    c.w0   = (unsigned short)req;
+    c.a    = mode;
+    c.b    = players;
+    c.u0   = seed;
+    c.c    = score;
+    c.d    = team;
+    c.w1   = (unsigned short)(kills > 65535 ? 65535 : kills);
+    c.w2   = (unsigned short)(items > 65535 ? 65535 : items);
+    c.w3   = (unsigned short)(areas > 65535 ? 65535 : areas);
+    c.s0   = (short)flags;
+    snprintf(c.str, sizeof(c.str), "%u %u", seconds, settingsHash);
+    return ShNet_QueueCmd(&c);
+}
+
+int ShNet_TakeScoreAck(int* req, int* taken, unsigned int* rank, unsigned int* total)
+{
+    int got = 0;
+    if (!s_enabled || !s_lock) return 0;
+    SDL_LockMutex(s_lock);
+    if (s_sh.scoreAckFresh)
+    {
+        if (req)   *req   = s_sh.scoreAckReq;
+        if (taken) *taken = s_sh.scoreAckTaken;
+        if (rank)  *rank  = s_sh.scoreAckRank;
+        if (total) *total = s_sh.scoreAckTotal;
+        s_sh.scoreAckFresh = 0;
+        got = 1;
+    }
+    SDL_UnlockMutex(s_lock);
+    return got;
+}
+
+int ShNet_RequestScores(int req, int board, int page)
+{
+    ShNetCmd c;
+    if (!s_enabled || !s_lock || !ShNet_WorldConnected()) return 0;
+    memset(&c, 0, sizeof(c));
+    c.kind = SHNET_MSG_SCORE_LIST_REQ;
+    c.w0   = (unsigned short)req;
+    c.a    = board;
+    c.b    = page;
+    return ShNet_QueueCmd(&c);
+}
+
+int ShNet_TakeScorePage(ShNetScorePage* out)
+{
+    int got = 0;
+    if (!s_enabled || !s_lock || !out) return 0;
+    SDL_LockMutex(s_lock);
+    if (s_sh.scorePageFresh)
+    {
+        *out = s_sh.scorePage;
+        s_sh.scorePageFresh = 0;
+        got = 1;
+    }
+    SDL_UnlockMutex(s_lock);
+    return got;
 }
 
 int ShNet_SendWhisper(unsigned int toId, const char* text)

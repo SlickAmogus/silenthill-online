@@ -28,6 +28,7 @@ extern int g_DebugViewNpcSlot;
 void Pc_KeyframeViewerPoseNpc(s_AnmHeader* anmHdr, GsCOORDINATE2* boneCoords);
 #include "pc_pick.h"
 #include "sh_net_npc.h" /* co-op: host-owned monsters, guest puppets */
+extern int Pc_Rando_RowBlocked(s32 x, s32 z);
 #endif
 
 void Savegame_EnemyStateUpdate(s_SubCharacter* chara) // 0x80037DC4
@@ -351,6 +352,7 @@ void Game_NpcRoomInitSpawn(bool cond) // 0x80037F24
              /* Co-op host: a partner's ring counts like our own. */
              || Pc_NetNpc_PartnerSpawnOk(curCharaSpawn->positionX, curCharaSpawn->positionZ, cond))
             && _slotSpawnCooldown[i] == 0
+            && !Pc_Rando_RowBlocked(curCharaSpawn->positionX, curCharaSpawn->positionZ)
             /* Co-op guest: a spawn point the host is near is the host's to
              * fill; its monster arrives here as a puppet instead. */
             && !Pc_NetNpc_GuestSkipRow(i, (curCharaSpawn->charaId > Chara_None) ? curCharaSpawn->charaId

@@ -290,6 +290,7 @@ typedef struct
     shn_u32            caps;
     shn_u16            tag;
     shn_u32            addrTok;
+    unsigned int       scoreMs;  /* its last score taken (one a minute) */
     int                dupName;      /* another player online has this name (g_namesDirty) */
     unsigned int       chatGlobalMs; /* the last global line that started a message */
     unsigned int       chatPieceMs;
@@ -1419,6 +1420,8 @@ static int SrvVoteOnce(shn_u32 who, shn_u32 memoId, int dir)
     return 1;
 }
 
+static void SrvSaveScores(void);
+
 /* Who has voted on what is kept beside the marker store (<store>.votes). A
  * like is a day of a message's life, so a restart must not hand every player
  * their vote back. Only votes on markers that still exist are written, or the
@@ -1543,6 +1546,7 @@ static void SrvSaveDb(void)
     fclose(f);
     g_dbDirty = 0;
     SrvSaveVotes();
+    SrvSaveScores();
 }
 
 /* The store as it was before lifetimes, kept once beside the new one: a
@@ -3452,6 +3456,253 @@ static void SrvHandleRoomList(Client* c, const shn_u8* p, int len)
     SrvSendTo(c, buf, off - SHNET_HDR_SIZE, SHNET_MSG_ROOM_LIST);
 }
 
+/* ------------------------------------------------------------------ */
+/* The game modes' leaderboard                                          */
+/* ------------------------------------------------------------------ */
+
+/* Kept beside the marker store (<store>.scores), best first. Every field of a
+ * score is the sender's word: the server refuses what the mode cannot award,
+ * takes one score a minute from a client and one copy of a run from an
+ * address, and names the entry by the name it knows the sender by. The file
+ * is plain text so whoever runs the server can prune it by hand. */
+#define SRV_SCORES_MAX     4000
+#define SRV_SCORE_GAP_MS   60000u
+#define SRV_SCORE_WEEK_SEC (7 * 24 * 3600)
+
+typedef struct
+{
+    char    name[SHNET_NAME_MAX];
+    shn_s32 score, team;
+    shn_u32 seed, seconds, cfg, unixTime, tok;
+    shn_u16 kills, items, areas, flags;
+    shn_u8  mode, players;
+} Score;
+
+static Score g_scores[SRV_SCORES_MAX];
+static int   g_scoreCount;
+static int   g_scoresDirty;
+
+static void SrvSaveScores(void)
+{
+    char  path[560], tmp[568];
+    FILE* f;
+    int   i;
+
+    if (!g_dbPath[0] || !g_scoresDirty)
+    {
+        return;
+    }
+    snprintf(path, sizeof(path), "%s.scores", g_dbPath);
+    snprintf(tmp, sizeof(tmp), "%s.tmp", path);
+    f = fopen(tmp, "w");
+    if (!f)
+    {
+        SrvLog("could not write %s", tmp);
+        return;
+    }
+    fprintf(f, "# sh_master scores v1\n");
+    fprintf(f, "# mode score team seed seconds kills items areas players flags settings time voter name\n");
+    for (i = 0; i < g_scoreCount; i++)
+    {
+        const Score* s = &g_scores[i];
+        fprintf(f, "%u %d %d %u %u %u %u %u %u %u %08x %u %08x %s\n", (unsigned)s->mode, (int)s->score, (int)s->team,
+                (unsigned)s->seed, (unsigned)s->seconds, (unsigned)s->kills, (unsigned)s->items, (unsigned)s->areas,
+                (unsigned)s->players, (unsigned)s->flags, (unsigned)s->cfg, (unsigned)s->unixTime, (unsigned)s->tok,
+                s->name);
+    }
+    fclose(f);
+    remove(path);
+    if (rename(tmp, path) != 0)
+    {
+        SrvLog("could not replace %s", path);
+        return;
+    }
+    g_scoresDirty = 0;
+}
+
+/* Put a score in its place, best first (an equal score goes after the ones
+ * already there). Returns its index, or -1 when the board is full of better. */
+static int SrvScoreInsert(const Score* s)
+{
+    int at = g_scoreCount, i;
+    while (at > 0 && g_scores[at - 1].score < s->score) at--;
+    if (at >= SRV_SCORES_MAX)
+    {
+        return -1;
+    }
+    if (g_scoreCount < SRV_SCORES_MAX) g_scoreCount++;
+    for (i = g_scoreCount - 1; i > at; i--) g_scores[i] = g_scores[i - 1];
+    g_scores[at] = *s;
+    return at;
+}
+
+static int SrvScoreSane(const Score* s)
+{
+    const long most = (long)s->kills * SHNET_SCORE_PER_KILL + (long)s->items * SHNET_SCORE_PER_ITEM;
+    return s->mode == SHNET_MODE_RANDOMIZER && s->players >= 1 && s->players <= 8 && s->score >= 0 &&
+           (long)s->score <= most && s->team >= s->score && s->seed != 0 && s->seconds >= 30 &&
+           s->seconds < 24u * 3600u && s->kills <= 5000 && s->items <= 5000;
+}
+
+static void SrvLoadScores(void)
+{
+    char  path[560];
+    char  line[256];
+    FILE* f;
+
+    g_scoreCount = 0;
+    if (!g_dbPath[0])
+    {
+        return;
+    }
+    snprintf(path, sizeof(path), "%s.scores", g_dbPath);
+    f = fopen(path, "r");
+    if (!f)
+    {
+        return;
+    }
+    while (fgets(line, sizeof(line), f))
+    {
+        Score        s;
+        unsigned int mode, seed, seconds, kills, items, areas, players, flags, cfg, t, tok;
+        int          score, team, used = 0;
+        if (line[0] == '#' ||
+            sscanf(line, "%u %d %d %u %u %u %u %u %u %u %x %u %x %n", &mode, &score, &team, &seed, &seconds, &kills,
+                   &items, &areas, &players, &flags, &cfg, &t, &tok, &used) < 13 || used <= 0)
+        {
+            continue;
+        }
+        memset(&s, 0, sizeof(s));
+        s.mode = (shn_u8)mode; s.score = score; s.team = team; s.seed = seed; s.seconds = seconds;
+        s.kills = (shn_u16)kills; s.items = (shn_u16)items; s.areas = (shn_u16)areas; s.players = (shn_u8)players;
+        s.flags = (shn_u16)flags; s.cfg = cfg; s.unixTime = t; s.tok = tok;
+        snprintf(s.name, sizeof(s.name), "%s", line + used);
+        s.name[strcspn(s.name, "\r\n")] = '\0';
+        SrvSanitize(s.name, (int)sizeof(s.name));
+        if (!s.name[0] || !SrvScoreSane(&s))
+        {
+            continue;
+        }
+        SrvScoreInsert(&s);
+    }
+    fclose(f);
+    if (g_scoreCount > 0) SrvLog("%d score(s) loaded from %s", g_scoreCount, path);
+}
+
+static void SrvHandleScoreSubmit(Client* c, const shn_u8* p, int len)
+{
+    shn_u8   buf[SHNET_HDR_SIZE + 16];
+    int      off = 0, o = SHNET_HDR_SIZE, at = -1, i;
+    Score    s;
+    shn_u16  req;
+    const unsigned int now = SrvMillis();
+
+    if (len < SHNET_SCORE_SUBMIT_LEN)
+    {
+        return;
+    }
+    memset(&s, 0, sizeof(s));
+    req       = ShnGetU16(p, &off);
+    s.mode    = ShnGetU8(p, &off);
+    s.players = ShnGetU8(p, &off);
+    s.seed    = ShnGetU32(p, &off);
+    s.score   = ShnGetS32(p, &off);
+    s.team    = ShnGetS32(p, &off);
+    s.seconds = ShnGetU32(p, &off);
+    s.kills   = ShnGetU16(p, &off);
+    s.items   = ShnGetU16(p, &off);
+    s.areas   = ShnGetU16(p, &off);
+    s.flags   = ShnGetU16(p, &off);
+    s.cfg     = ShnGetU32(p, &off);
+    s.unixTime = (shn_u32)time(NULL);
+    s.tok     = c->addrTok;
+    snprintf(s.name, sizeof(s.name), "%s", c->name);
+
+    if (SrvScoreSane(&s) && (c->scoreMs == 0 || now - c->scoreMs >= SRV_SCORE_GAP_MS))
+    {
+        /* One copy of a run from an address: a resend is answered with the
+         * place the first one took. */
+        for (i = 0; i < g_scoreCount; i++)
+        {
+            if (g_scores[i].tok == s.tok && g_scores[i].seed == s.seed && g_scores[i].score == s.score &&
+                g_scores[i].seconds == s.seconds)
+            {
+                at = i;
+                break;
+            }
+        }
+        if (at < 0)
+        {
+            at = SrvScoreInsert(&s);
+            if (at >= 0)
+            {
+                c->scoreMs    = now ? now : 1u;
+                g_scoresDirty = 1;
+                g_dbDirty     = 1; /* the save tick looks at this one */
+                SrvFeed("* %s scored %d in the randomizer (seed %u, %u player(s), %u:%02u): place %d of %d", s.name,
+                        (int)s.score, (unsigned)s.seed, (unsigned)s.players, (unsigned)(s.seconds / 60u),
+                        (unsigned)(s.seconds % 60u), at + 1, g_scoreCount);
+            }
+        }
+    }
+    ShnPutU16(buf, &o, req);
+    ShnPutU8(buf, &o, (shn_u8)(at >= 0));
+    ShnPutU8(buf, &o, 0);
+    ShnPutU32(buf, &o, (shn_u32)(at >= 0 ? at + 1 : 0));
+    ShnPutU32(buf, &o, (shn_u32)g_scoreCount);
+    SrvSendTo(c, buf, o - SHNET_HDR_SIZE, SHNET_MSG_SCORE_ACK);
+}
+
+static void SrvHandleScoreList(Client* c, const shn_u8* p, int len)
+{
+    shn_u8        buf[SHNET_MTU];
+    int           off = 0, o = SHNET_HDR_SIZE, i, n = 0, skip, more = 0, cntOff, moreOff, totOff, total = 0;
+    shn_u16       req;
+    int           board, page;
+    const shn_u32 since = (shn_u32)time(NULL) - (shn_u32)SRV_SCORE_WEEK_SEC;
+
+    if (len < 4)
+    {
+        return;
+    }
+    req   = ShnGetU16(p, &off);
+    board = ShnGetU8(p, &off);
+    page  = ShnGetU8(p, &off);
+    skip  = page * SHNET_SCORES_PER_PAGE;
+    ShnPutU16(buf, &o, req);
+    ShnPutU8(buf, &o, (shn_u8)board);
+    ShnPutU8(buf, &o, (shn_u8)page);
+    moreOff = o; ShnPutU8(buf, &o, 0);
+    cntOff  = o; ShnPutU8(buf, &o, 0);
+    totOff  = o; ShnPutU32(buf, &o, 0);
+    for (i = 0; i < g_scoreCount; i++)
+    {
+        const Score* s = &g_scores[i];
+        if (board == SHNET_BOARD_WEEK && s->unixTime < since) continue;
+        total++;
+        if (skip > 0) { skip--; continue; }
+        if (n >= SHNET_SCORES_PER_PAGE)
+        {
+            more = 1;
+            continue; /* the total still counts the rest */
+        }
+        ShnPutStr(buf, &o, s->name, SHNET_NAME_MAX);
+        ShnPutS32(buf, &o, s->score);
+        ShnPutS32(buf, &o, s->team);
+        ShnPutU32(buf, &o, s->seed);
+        ShnPutU32(buf, &o, s->seconds);
+        ShnPutU8(buf, &o, s->players);
+        ShnPutU8(buf, &o, 0);
+        ShnPutU16(buf, &o, 0);
+        ShnPutU32(buf, &o, s->unixTime);
+        n++;
+    }
+    buf[moreOff] = (shn_u8)more;
+    buf[cntOff]  = (shn_u8)n;
+    ShnPutU32(buf, &totOff, (shn_u32)total);
+    SrvSendTo(c, buf, o - SHNET_HDR_SIZE, SHNET_MSG_SCORE_LIST);
+}
+
 /* A living-world invite: forwarded to the named player with the sender's id
  * and name on it. The clients hold the conversation (expiry, cooldowns); the
  * server only needs the target to exist, and tells the sender when it does
@@ -3658,7 +3909,8 @@ static void SrvDispatch(const struct sockaddr_in* from, const shn_u8* buf, int n
      * world: chat and the marker store have no business on it. */
     if (type == SHNET_MSG_CHAT_SAY || type == SHNET_MSG_MEMO_PLACE ||
         type == SHNET_MSG_MEMO_QUERY || type == SHNET_MSG_MEMO_RATE ||
-        type == SHNET_MSG_WHISPER || type == SHNET_MSG_REPORT)
+        type == SHNET_MSG_WHISPER || type == SHNET_MSG_REPORT ||
+        type == SHNET_MSG_SCORE_SUBMIT || type == SHNET_MSG_SCORE_LIST_REQ)
     {
         return;
     }
@@ -3687,6 +3939,8 @@ static void SrvDispatch(const struct sockaddr_in* from, const shn_u8* buf, int n
     case SHNET_MSG_WHISPER:       SrvHandleWhisper(c, pay, (int)payLen);    break;
     case SHNET_MSG_REPORT:        SrvHandleReport(c, pay, (int)payLen);     break;
     case SHNET_MSG_ROOM_BLOCKS:   SrvHandleRoomBlocks(c, pay, (int)payLen); break;
+    case SHNET_MSG_SCORE_SUBMIT:   SrvHandleScoreSubmit(c, pay, (int)payLen); break;
+    case SHNET_MSG_SCORE_LIST_REQ: SrvHandleScoreList(c, pay, (int)payLen);   break;
     case SHNET_MSG_BYE:
     {
         char text[SHNET_EVENT_MAX];
@@ -6810,6 +7064,7 @@ int ShMaster_Serve(void)
     SrvLoadDb();
     SrvTokKeyInit();
     SrvLoadVotes();
+    SrvLoadScores();
     SrvPurgeExpired();
     g_lastSaveMs = SrvMillis();
     g_startUnix  = (long)time(NULL);

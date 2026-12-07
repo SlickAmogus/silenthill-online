@@ -74,7 +74,7 @@ static int Tp_Recv(unsigned long long* from, shn_u8* buf, int cap)
 #define SESSION_DELAY_MAX 200  /* adapts to each member's send interval and jitter */
 #define SESSION_EXTRAP_MS 100  /* past the newest sample, coast this long, then hold */
 #define SESSION_WORLD_MS  1000 /* host re-tells guests to boot, until they arrive */
-#define SESSION_WORLD_SAVE_MAX 704 /* room for an s_Savegame (636) in an S_WORLD datagram */
+#define SESSION_WORLD_SAVE_MAX 1024 /* room for an s_Savegame (636) and the game mode's block after it in an S_WORLD datagram */
 
 /* Requests, and the published copy. Both under s_lock. */
 static SDL_mutex* s_lock;
@@ -598,6 +598,10 @@ void ShSession_RequestWorld(int mapIdx)
     SDL_UnlockMutex(s_lock);
 }
 
+/* Game thread only: the tail of the last S_WORLD savegame taken. */
+static unsigned char s_worldExtra[SESSION_WORLD_SAVE_MAX];
+static int           s_worldExtraLen = 0;
+
 void ShSession_PublishWorldSave(const void* save, int len)
 {
     if (!s_lock || save == NULL || len <= 0 || len > SESSION_WORLD_SAVE_MAX) return;
@@ -612,14 +616,27 @@ int ShSession_TakeWorldSave(void* out, int len)
     int got = 0;
     if (!s_lock || out == NULL || len <= 0) return 0;
     SDL_LockMutex(s_lock);
-    if (s_pub.worldSaveLen == len)
+    s_worldExtraLen = 0;
+    if (s_pub.worldSaveLen >= len)
     {
         memcpy(out, s_pub.worldSave, (size_t)len);
         got = 1;
+        /* What the host put after its savegame (the game mode's block). */
+        s_worldExtraLen = s_pub.worldSaveLen - len;
+        if (s_worldExtraLen > 0) memcpy(s_worldExtra, s_pub.worldSave + len, (size_t)s_worldExtraLen);
     }
     s_pub.worldSaveLen = 0;
     SDL_UnlockMutex(s_lock);
     return got;
+}
+
+int ShSession_TakeWorldExtra(void* out, int cap)
+{
+    int n = s_worldExtraLen;
+    if (out == NULL || n <= 0 || n > cap) return 0;
+    memcpy(out, s_worldExtra, (size_t)n);
+    s_worldExtraLen = 0;
+    return n;
 }
 
 void ShSession_RequestWorldFlags(int flags)
