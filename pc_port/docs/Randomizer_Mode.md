@@ -269,3 +269,34 @@ tables while the new map's own DLL header is live.
 - The appended weapon prompts are English only.
 - A miniboss arena's other doors are still randomized, so `map4_s05` can be left
   without fighting. `map1_s05` has no doors at all — the boss is the only way out.
+
+## Multiplayer game mode (Silent Hill: Online)
+
+In the multiplayer menu the host picks **Game Mode: Randomizer** on the Host a
+Game page; **Randomizer Settings** opens the options. The item-type weights,
+the per-area monster mixes, the starting weapon and the seed are the option
+suite of Jawso's Remix add-on (github.com/JawsoTW/Silent-Hill-Decomp---Remix),
+used with permission; the pages say "Randomizer options by Jawso".
+
+What differs from the single-player mode above:
+
+| | |
+|---|---|
+| Seed | One per room (0 = a new one each game). Each map's doors and spawn table are rolled from the seed and the map alone, so partners in one map share them and a seed can be replayed. A map is the same every time it is entered during a run. |
+| Kills and pickups | The party's: a map keeps its dead and its taken pickups for the run. |
+| Areas to boss | Counted by the furthest any player has got. When the count is reached the host tells the room and every door, the ones in the maps players stand in too, leads to the boss. |
+| Party doors | A door to a miniboss or the boss waits for everyone, as the story's doors do. |
+| Settings | The host's, sent with the game (`S_WORLD`) and again whenever they change (`SHNET_CTRL_RANDO`). The host's in-game menu has a Randomizer row with the ones that can change mid-run; anything that shapes a map's doors or spawn table is fixed at the start. |
+| Scores | Every player's own, shown to the room on the score line. |
+| Ending | The run ends on its own results screen when the final boss dies (the story's ending rows are left out of the boss map): each player's kills, pickups, damage and score, the team score and a rank. |
+| Leaderboard | The results screen posts each player's score to the living world's server (`<store>.scores` beside the marker store); Multiplayer > Leaderboard lists it, all time or this week. A score is the sender's word: the server refuses what the mode cannot award but cannot see the game. |
+
+Code: `pc_port/src/net/sh_net_rando.c` (seed, settings, stage, scores, results
+state), `pc_port/src/pc_rando_menu.c` (the menu pages), `Nu_DrawFinale` in
+`sh_net_ui.c` (the results screen), the leaderboard section of
+`online_server/sh_master.c`.
+
+Not ported from Remix: its story-preserving room rewiring, key and
+between-area item trades (they need the story's map order), monster sounds
+outside a monster's home area (its sound-bank borrowing), and the creeper bite
+fix (creepers are off by default for that reason).
