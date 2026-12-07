@@ -192,6 +192,10 @@ void GameBoot_MapLoad(s32 mapIdx) // 0x8003521C
                 items[4].count_1 = (u8)(15 + extra);
             }
         }
+        {
+            extern void Pc_Rando_StartLoadout(void* items);
+            Pc_Rando_StartLoadout(items);
+        }
 
         /* Sorts, dedups, derives weaponInventoryIdx + totalWeaponAmmo, and
          * returns the count with the game's own [8,40] floor. The old

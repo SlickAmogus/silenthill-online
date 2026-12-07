@@ -68,4 +68,29 @@ void Pc_Rando_RespawnArea(void);
 /* Add an item straight to the inventory. */
 void Pc_Rando_GiveItem(int itemId, int count);
 
+/* The start loadout's gun, from the settings (game_boot.c, items[3]/[4]). */
+void Pc_Rando_StartLoadout(void* items);
+
+/* ---- The randomizer as a multiplayer game mode (sh_net_rando.c drives these).
+ * A room's run is rolled from the room's seed and each map alone, so partners
+ * in one map have the same doors and the same spawn table. */
+unsigned int Pc_Rando_NewSeed(void);
+/* Host, before its New Game: the room plays the randomizer on this seed. */
+void Pc_Rando_NetArm(unsigned int seed);
+/* Guest, before it boots into the host's game. */
+void Pc_Rando_NetJoin(unsigned int seed, int stage, int endingPick);
+/* Left the room / back at the title for good. */
+void Pc_Rando_NetEnd(void);
+int  Pc_Rando_Shared(void);
+unsigned int Pc_Rando_Seed(void);
+int  Pc_Rando_StartMap(void);
+/* Stage 1 = the party has entered enough areas: every door leads to the boss. */
+int  Pc_Rando_Stage(void);
+void Pc_Rando_NetSetStage(int stage, int endingPick);
+void Pc_Rando_Stats(int* kills, int* items, int* damageHp, int* areas, int* score);
+/* 0 = not a randomizer door, 1 = an ordinary one, 2 = to a miniboss or the boss. */
+int  Pc_Rando_DoorClass(const s_EventData* evt);
+/* A shared run's spawn row with no floor under it. */
+int  Pc_Rando_RowBlocked(s32 x, s32 z);
+
 #endif /* PC_RANDO_H */

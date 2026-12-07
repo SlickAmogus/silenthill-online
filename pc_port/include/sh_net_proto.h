@@ -82,7 +82,7 @@ typedef char shn_static_assert_widths[
  * can join a PC: the executable's hash differed per platform, and on Android
  * was the system's own app_process. Bump it whenever the co-op wire format or
  * the shared game logic changes in a way the previous build cannot follow. */
-#define SHNET_COOP_BUILD   "coop-2026-11-07"
+#define SHNET_COOP_BUILD   "coop-2026-12-07"
 
 /* SHNET_MSG_S_NPC kinds. Not host-only: every player shares the monsters it
  * runs (sh_net_npc.c), so these ride the one type the room server relays
@@ -587,6 +587,10 @@ enum
     SHNET_CTRL_PICKUP    = 16, /* member -> all: u8 item, u8 taken; I answered the pickup prompt (a sound and a note for the room) */
     SHNET_CTRL_GAMEOVER  = 13, /* host -> all: u16 gen; nobody is left alive, the game over plays for everyone */
     SHNET_CTRL_FOLLOW    = 17, /* split-screen Player 1 -> Player 2: u16 room code, u8 lobby; join it with me */
+    SHNET_CTRL_RANDO     = 20, /* host -> all: the room plays the randomizer: u32 seed, u8 stage, u8 ending,
+                                *  then the settings (Pc_RandoConfig_Pack). Repeated every 2 s and on change. */
+    SHNET_CTRL_RANDO_SCORE = 21, /* member -> all: u16 kills, u16 items, u16 damage (HP), u16 areas, s32 score,
+                                  *  u8 flags (1 = at the boss). Repeated every 2 s. */
     SHNET_CTRL_NAME      = 19, /* member -> all: I changed my name; the new one, NUL-terminated (SHNET_NAME_MAX) */
     SHNET_CTRL_MAPS      = 18, /* member -> all: u32 paper map flags I just gained; they are yours too */
     SHNET_CTRL_SKIN      = 12  /* member -> all: the Harry swap worn, as its file name without extension
