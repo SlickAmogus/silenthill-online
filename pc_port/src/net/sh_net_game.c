@@ -1775,7 +1775,6 @@ void ShNet_GameTick(void)
         }
     }
     ShNetG_CtrlTick();
-    ShNetRando_Tick(inWorld);
 
     /* The host's word on the game, for S_WORLD. */
     ShSession_RequestWorldFlags((g_PcConfig.onlineCoopLiving ? SHSESSION_WF_LIVING : 0) |
@@ -1834,6 +1833,7 @@ void ShNet_GameTick(void)
     {
         ShNetG_ResetItemSnap();
     }
+    ShNetRando_Tick(inWorld);
     /* The host's game as it stands, for guests who boot into it. */
     {
         extern int g_PcCoopGame;
