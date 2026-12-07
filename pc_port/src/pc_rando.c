@@ -48,6 +48,7 @@
 #include "pc_rando.h"
 #include "pc_rando_config.h"
 #include "pc_rando_data.h"
+#include "sh_net_rando.h"
 #include "sh_log.h"
 
 #include <string.h>
@@ -1270,6 +1271,30 @@ int Pc_Rando_ScoreLine(char* buf, int cap)
      * the inventory, the map screen or the menus. */
     if (!Pc_Rando_Active() || g_GameWork.gameState != GameState_InGame)
         return 0;
+    if (s_netArmed)
+    {
+        /* A room: everyone's score and how far the party has got. Not under
+         * the results screen, which has its own table. */
+        int i, n = ShNetRando_ScoreCount(), o, far = s_run.areasEntered;
+        if (ShNetRando_FinaleActive())
+            return 0;
+        o = snprintf(buf, cap, "Score %d", rando_score());
+        for (i = 1; i < n && o > 0 && o < cap; i++)
+        {
+            const ShNetRandoScore* r = ShNetRando_Score(i);
+            if (r->areas > far)
+                far = r->areas;
+            o += snprintf(buf + o, cap - o, "  %.12s %d", r->name, r->score);
+        }
+        if (o > 0 && o < cap)
+        {
+            if (s_stage >= 1)
+                snprintf(buf + o, cap - o, "  Find the way out");
+            else
+                snprintf(buf + o, cap - o, "  Area %d/%d", far, g_RandoConfig.areasToBoss);
+        }
+        return 1;
+    }
     snprintf(buf, cap, "Score: %d", rando_score());
     return 1;
 }
