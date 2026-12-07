@@ -803,7 +803,10 @@ static int far_from_doors(q19_12 x, q19_12 z)
     for (i = 0; i < s_run.doorCount; i++)
     {
         const s_MapPoint2d* p = &pts[s_doors[i].poi];
-        if (!far_enough(x, z, p->positionX, p->positionZ, RANDO_DOORWAY_CLEARANCE))
+        /* A room's rows are written without the arrival filter and a monster
+         * only appears 20 m or more from a player, so the ring can be tighter
+         * there: at 20 m the hospital's 63 doorways left room for 8 monsters. */
+        if (!far_enough(x, z, p->positionX, p->positionZ, s_netArmed ? Q12(10.0f) : RANDO_DOORWAY_CLEARANCE))
             return 0;
     }
     return 1;
