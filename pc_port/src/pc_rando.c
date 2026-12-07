@@ -38,6 +38,8 @@
 #include "bodyprog/sound/sfx_id_enum.h"
 #include "bodyprog/sound/sound_system.h"
 #include "bodyprog/events/map_msg.h"
+#include "bodyprog/events/bgm.h"
+#include "main/fsqueue.h"
 
 #include "bodyprog/screen/screen_data.h" /* g_DeltaTimeRaw */
 
@@ -1408,6 +1410,100 @@ static int map_is_owned(int mapIdx)
     return miniboss_info(mapIdx) != NULL;
 }
 
+/* ------------------------------------------------------------------ finale */
+
+/* A room's run ends on its own results screen (sh_net_rando.c), not on the
+ * story's ending: the rows that play the ending once the boss is dead are
+ * left out of the boss map's table, and its music hands over to the results
+ * piece when the screen comes up. */
+#define FLAG_BOSS_DEAD   578
+#define FLAG_ENDING_LAST 590
+#define FINALE_TRACK     BgmTrackIdx_5 /* the results screen's */
+
+extern void Bgm_TrackSet(s32 bgmIdx);
+
+static void (*s_bossBgmOrig)(bool);
+static int    s_finale;
+static int    s_finaleStep;
+static int    s_finaleFrames;
+
+static void Pc_Rando_BossBgm(bool arg0)
+{
+    if (!s_finale)
+    {
+        if (s_bossBgmOrig != NULL)
+            s_bossBgmOrig(arg0);
+        return;
+    }
+    switch (s_finaleStep)
+    {
+        case 0:
+            SD_Call(18); /* Sd_StopBgmTaskAdd */
+            Bgm_AllLayersMute();
+            s_finaleStep   = 1;
+            s_finaleFrames = 0;
+            break;
+        case 1:
+            if (++s_finaleFrames < 45 || Sd_AudioStreamingCheck() || Fs_QueueGetLength() > 0 || func_80045BC8() != 0)
+                break;
+            Bgm_TrackSet(FINALE_TRACK);
+            s_finaleStep = 2;
+            break;
+        default:
+            Bgm_Update(BgmFlag_Layer1 | BgmFlag_Layer2 | BgmFlag_Layer3 | BgmFlag_Layer4 |
+                       BgmFlag_Layer5 | BgmFlag_Layer6 | BgmFlag_Layer7 | BgmFlag_KeepAlive,
+                       Q12(240.0f), NULL);
+            break;
+    }
+}
+
+static void boss_install(void)
+{
+    const s_EventData* src = g_pMapOverlayHeader->mapEvents;
+    int i, n = 0;
+
+    if (src == NULL)
+        return;
+    for (i = 0; i < RANDO_MAX_EVENTS - 1; i++)
+    {
+        const s_EventData* e = &src[i];
+        if (e->triggerType == TriggerType_EndOfArray)
+            break;
+        if (e->requiredEventFlag >= FLAG_BOSS_DEAD && e->requiredEventFlag <= FLAG_ENDING_LAST)
+            continue;
+        s_events[n++] = *e;
+    }
+    s_events[n].triggerType = TriggerType_EndOfArray;
+    s_run.doorCount = 0;
+
+    s_hdr            = *g_pMapOverlayHeader;
+    s_hdr.mapEvents  = s_events;
+    s_bossBgmOrig    = s_hdr.bgmEvent;
+    s_hdr.bgmEvent   = Pc_Rando_BossBgm;
+    s_finale         = 0;
+    s_finaleStep     = 0;
+    g_pMapOverlayHeader = &s_hdr;
+    SH_LOG("[RANDO] boss map: %d rows, the story's ending rows left out", n);
+}
+
+int Pc_Rando_BossDead(void)
+{
+    return Pc_Rando_Active() && s_run.mapIdx == RANDO_BOSS_MAP && g_SavegamePtr != NULL &&
+           Savegame_EventFlagGet(FLAG_BOSS_DEAD);
+}
+
+void Pc_Rando_FinaleSet(int on)
+{
+    if (on && !s_finale)
+        s_finaleStep = 0;
+    s_finale = on;
+}
+
+int Pc_Rando_RunSeconds(void)
+{
+    return (g_SavegamePtr != NULL) ? (int)((u32)g_SavegamePtr->gameplayTimer >> 12) : 0;
+}
+
 void Pc_Rando_OnMapLoad(s32 mapIdx)
 {
     const s_EventData* srcEvents;
@@ -1444,6 +1540,8 @@ void Pc_Rando_OnMapLoad(s32 mapIdx)
     {
         apply_ending();
         s_run.mapIdx = mapIdx;
+        if (s_netArmed)
+            boss_install();
         return;
     }
 

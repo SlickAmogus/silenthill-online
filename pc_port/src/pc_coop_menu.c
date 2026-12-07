@@ -1084,6 +1084,15 @@ static void Coop_LeaveGameForLobby(void)
     SH_DBG("[COOP] return to lobby: leaving the game to host from the title");
 }
 
+/* A game mode's run is over: out of the room and back to the title. */
+void Pc_CoopMenu_EndRunToTitle(void)
+{
+    if (ShSession_Active()) ShSession_RequestLeave();
+    g_SysWork.sysFlags |= SysFlag_DoWarmReset;
+    Pc_CoopMenu_Close();
+    SH_DBG("[COOP] the run is over: back to the title");
+}
+
 /* Once a frame, from the invite tick: the Return to Lobby save screen. */
 void Pc_CoopMenu_InviteTick(void)
 {

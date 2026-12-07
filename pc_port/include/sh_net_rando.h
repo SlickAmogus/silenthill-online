@@ -36,4 +36,15 @@ int  ShNetRando_ScoreCount(void);
 const ShNetRandoScore* ShNetRando_Score(int i);
 int  ShNetRando_TeamScore(void);
 
+/* The results screen that ends a room's run (drawn by sh_net_ui.c). */
+int  ShNetRando_FinaleActive(void);
+unsigned int ShNetRando_FinaleAge(void); /* ms since the boss died */
+int  ShNetRando_FinaleReady(void);       /* Confirm leaves */
+int  ShNetRando_FinalCount(void);
+const ShNetRandoScore* ShNetRando_Final(int i);
+int  ShNetRando_FinalTeam(void);
+unsigned int ShNetRando_FinalSeed(void);
+int  ShNetRando_FinalSeconds(void);
+void ShNetRando_FinalePad(int confirm);
+
 #endif

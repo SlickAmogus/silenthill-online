@@ -2560,6 +2560,23 @@ void MainLoop(void) // 0x80032EE0
 
         /* A co-op guest's pause menu, over a world that goes on: it has the
          * pad, as the co-op menu below does. */
+        /* A game mode's results screen has the pad the same way. */
+        {
+            extern int  ShNetRando_FinaleActive(void);
+            extern void ShNetRando_FinalePad(int confirm);
+            if (ShNetRando_FinaleActive()) {
+                ShNetRando_FinalePad((g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter) != 0);
+                s_pcQoHeldStash      = g_Controller0->heldBtnFlags;
+                s_pcQoHeldStashValid = 1;
+                g_Controller0->heldBtnFlags        = 0;
+                g_Controller0->clickedBtnFlags     = 0;
+                g_Controller0->releasedBtnFlags    = 0;
+                g_Controller0->pulsedBtnFlags      = 0;
+                g_Controller0->pulsedGuiBtnFlags   = 0;
+                g_Controller0->sticks_20.rawData_0 = 0;
+                g_Controller0->sticks_24.rawData_0 = 0;
+            }
+        }
         if (Pc_PauseMenu_LiveOpen()) {
             Pc_PauseMenu_LiveFrame();
             s_pcQoHeldStash      = g_Controller0->heldBtnFlags;

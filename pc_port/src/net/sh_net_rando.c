@@ -62,12 +62,24 @@ typedef struct
 {
     unsigned long long id;
     int                kills, items, damage, areas, score, atBoss;
+    int                done; /* its final boss is dead */
     unsigned int       heardMs;
     char               name[32];
 } RandoPeer;
 static RandoPeer       s_peers[SHSESSION_MAX_MEMBERS];
 static ShNetRandoScore s_view[SHSESSION_MAX_MEMBERS + 1];
 static int             s_viewN;
+
+/* The results screen. Its table is the live scores until they have had time
+ * to settle, then stands still (players leave one by one after it). */
+#define FINALE_SETTLE_MS 3000u
+#define FINALE_READY_MS  9000u
+static unsigned int    s_finaleMs;
+static ShNetRandoScore s_final[SHSESSION_MAX_MEMBERS + 1];
+static int             s_finalN;
+static unsigned int    s_finalSeed;
+static int             s_finalSeconds;
+static int             s_finalEnding;
 
 static void Rando_RestoreOwn(void)
 {
@@ -216,6 +228,7 @@ void ShNetRando_CtrlIn(unsigned long long from, const unsigned char* p, int len)
         r->areas   = p[7] | (p[8] << 8);
         r->score   = (int)((unsigned int)p[9] | ((unsigned int)p[10] << 8) | ((unsigned int)p[11] << 16) | ((unsigned int)p[12] << 24));
         r->atBoss  = p[13] & 1;
+        r->done    = (p[13] & 2) != 0;
         r->heardMs = ShNetPlat_Millis() | 1u;
     }
 }
@@ -267,9 +280,43 @@ int ShNetRando_TeamScore(void)
     return t;
 }
 
+int ShNetRando_FinaleActive(void) { return s_finaleMs != 0; }
+unsigned int ShNetRando_FinaleAge(void) { return s_finaleMs ? ShNetPlat_Millis() - s_finaleMs : 0; }
+int ShNetRando_FinaleReady(void) { return s_finaleMs != 0 && ShNetRando_FinaleAge() >= FINALE_READY_MS; }
+int ShNetRando_FinalCount(void) { return s_finaleMs ? s_finalN : 0; }
+const ShNetRandoScore* ShNetRando_Final(int i) { return (i >= 0 && i < s_finalN) ? &s_final[i] : NULL; }
+unsigned int ShNetRando_FinalSeed(void) { return s_finalSeed; }
+int ShNetRando_FinalSeconds(void) { return s_finalSeconds; }
+
+int ShNetRando_FinalTeam(void)
+{
+    int i, t = 0;
+    for (i = 0; i < s_finalN; i++) t += s_final[i].score;
+    return t;
+}
+
+/* Once a frame from the main loop while the screen is up, before the game
+ * reads the pad (which it then does not get). Confirm leaves once the screen
+ * has finished counting. */
+void ShNetRando_FinalePad(int confirm)
+{
+    extern void Pc_CoopMenu_EndRunToTitle(void);
+    if (!ShNetRando_FinaleReady() || !confirm) return;
+    s_finaleMs = 0;
+    Pc_Rando_FinaleSet(0);
+    Pc_CoopMenu_EndRunToTitle();
+}
+
 void ShNetRando_Tick(int inGame)
 {
     unsigned int now = ShNetPlat_Millis();
+
+    /* Back at the title by any road: the screen does not follow. */
+    if (!inGame && s_finaleMs != 0 && g_GameWork.gameState == GameState_MainMenu)
+    {
+        s_finaleMs = 0;
+        Pc_Rando_FinaleSet(0);
+    }
 
     if (!Pc_Rando_Shared()) return;
     /* The room is gone, or this game is not the room's (single player after
@@ -284,6 +331,32 @@ void ShNetRando_Tick(int inGame)
     if (!inGame || !g_PcCoopGame || !Pc_Rando_Active()) return;
 
     Rando_BuildView(now);
+
+    /* The boss is dead, ours or a partner's: the run is over for the room. */
+    if (s_finaleMs == 0)
+    {
+        int i, done = Pc_Rando_BossDead();
+        for (i = 0; i < SHSESSION_MAX_MEMBERS && !done; i++)
+        {
+            if (s_peers[i].heardMs != 0 && s_peers[i].done) done = 1;
+        }
+        if (done)
+        {
+            s_finaleMs     = now | 1u;
+            s_finalSeed    = Pc_Rando_Seed();
+            s_finalEnding  = s_hostEnding;
+            s_finalSeconds = Pc_Rando_RunSeconds();
+            s_finalN       = 0;
+            Pc_Rando_FinaleSet(1);
+            s_scoreMs = 0; /* tell the room now */
+            SH_DBG("[RANDO] the run is over: results screen");
+        }
+    }
+    if (s_finaleMs != 0 && (now - s_finaleMs < FINALE_SETTLE_MS || s_finalN == 0))
+    {
+        memcpy(s_final, s_view, sizeof(s_view[0]) * (size_t)s_viewN);
+        s_finalN = s_viewN;
+    }
 
     if (ShSession_IsHost())
     {
@@ -350,7 +423,7 @@ void ShNetRando_Tick(int inGame)
         b[9]  = (unsigned char)me->score;  b[10] = (unsigned char)((unsigned int)me->score >> 8);
         b[11] = (unsigned char)((unsigned int)me->score >> 16);
         b[12] = (unsigned char)((unsigned int)me->score >> 24);
-        b[13] = (unsigned char)((Pc_Rando_CurrentMapIdx() == MapIdx_MAP7_S03) ? 1 : 0);
+        b[13] = (unsigned char)(((Pc_Rando_CurrentMapIdx() == MapIdx_MAP7_S03) ? 1 : 0) | (s_finaleMs != 0 ? 2 : 0));
         ShSession_SendGame(SHNET_MSG_S_CTRL, b, (int)sizeof(b), 0, 1);
         s_scoreMs = now;
     }

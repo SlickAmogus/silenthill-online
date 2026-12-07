@@ -90,6 +90,11 @@ void Pc_Rando_NetSetStage(int stage, int endingPick);
 void Pc_Rando_Stats(int* kills, int* items, int* damageHp, int* areas, int* score);
 /* 0 = not a randomizer door, 1 = an ordinary one, 2 = to a miniboss or the boss. */
 int  Pc_Rando_DoorClass(const s_EventData* evt);
+/* The final boss of a room's run is dead (the results screen takes over). */
+int  Pc_Rando_BossDead(void);
+/* The boss map's music hands over to the results piece. */
+void Pc_Rando_FinaleSet(int on);
+int  Pc_Rando_RunSeconds(void);
 /* A shared run's spawn row with no floor under it. */
 int  Pc_Rando_RowBlocked(s32 x, s32 z);
 
