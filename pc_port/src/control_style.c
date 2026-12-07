@@ -341,7 +341,9 @@ void Pc_ControlStyleUpdate(void)
         extern int ShNetVoice_MenuOpen(void);
         extern int Pc_LocMarker_WantsCursor(void);
         /* The voice wheel picks by pointer: the mouse is its while it is up. */
-        wantCapture = ((g_DebugThirdPersonCam || g_DebugCamEnabled) && inGameplay &&
+        extern int g_PsyX_NoKeyboardMouse;
+        /* Split screen, Player 2's window: the mouse is Player 1's, never captured here. */
+        wantCapture = (!g_PsyX_NoKeyboardMouse && (g_DebugThirdPersonCam || g_DebugCamEnabled) && inGameplay &&
                        !Pc_MouseCursor_PuzzleActive() && !ShNetVoice_MenuOpen() && !Pc_LocMarker_WantsCursor());
     }
     if ((SDL_GetRelativeMouseMode() == SDL_TRUE) != (wantCapture != 0))
