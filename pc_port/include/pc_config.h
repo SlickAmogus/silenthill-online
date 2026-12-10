@@ -82,9 +82,9 @@ typedef enum
     TouchControls_On   = 2  /* shown even with a controller attached */
 } e_TouchControlsMode;
 
-/* The volumetric fog is held back from release builds until it is finished:
- * at 0 its setting is ignored and it is out of the presets and menus. A dev
- * build turns it on with the CMake option SH_VOLFOG. */
+/* The volumetric fog: at 0 its setting is ignored and it is out of the
+ * presets and menus. Set by the CMake option SH_VOLFOG (on by default on
+ * desktop, off on web and mobile, whose GLES renderer cannot draw it). */
 #ifndef SH_VOLFOG
 #define SH_VOLFOG 0
 #endif
@@ -98,6 +98,9 @@ typedef struct {
     int worldVisibility; /* fog below 1.0 only: 1 = the whole town draws, 0 = the game's own far
                           * caps. Saved, so raising and lowering the fog again keeps the choice
                           * (config key: world_visibility) */
+    int worldVisibilityCells; /* with worldVisibility on: how far the town past the 3x3 cells around
+                               * Harry draws, in 40 m cells from his cell; 0 = all of it
+                               * (config key: world_visibility_cells) */
     int drawDistancePct; /* per-poly far cap as a % of vanilla ~61u; 200 = ~122u. Worth raising with fog turned down */
     int preloadChunks;   /* 1 = load all IPD chunks at map init instead of streaming */
     int vsync;           /* 0 = off (uncapped), 1 = on, -1 = adaptive */
@@ -287,7 +290,8 @@ typedef struct {
                           * need libEGL.dll + libGLESv2.dll beside the exe; without them the game logs a
                           * warning and falls back to "gl". Mostly of interest because overlay/capture
                           * tools hook DXGI and Vulkan far more reliably than they hook opengl32. */
-    int postProcess;     /* full-screen post-process look: 0 = off, 1.. = built-in filter (config key: post_process) */
+    int postProcess;     /* full-screen post-process look: 0 = off, 1.. = a look of pc_shader_looks.c (config key: post_process) */
+    int postProcessLegacy; /* 1 = the built-in filters even where shader presets can run (config key: post_process_legacy) */
     int tonemap;         /* tone-map operator: 0=off,1=Reinhard,2=ACES,3=Filmic (config key: tonemap) */
     int flashlightMode;     /* THE flashlight setting (config key: flashlight_mode):
                              * 0 = Classic (PSX per-vertex), 1 = Classic + Shadows
@@ -381,6 +385,9 @@ typedef struct {
     int shadowMapSize;       /* flashlight shadow-map resolution, 256..8192 (config key: shadow_resolution); default 1024 */
     int volFog;              /* 1 = volumetric fog: a moving fog layer near the camera that characters push aside and the flashlight lights (config key: vol_fog); default 0, on in the High presets and up. Native OpenGL only */
     float volFogDensity;     /* how thick that fog is, 0.1..3 (config key: vol_fog_density); default 1 */
+    int volFogIndoor;        /* 1 = the volumetric fog in lit interiors too (config key: vol_fog_indoor); default 1, console VFINDOOR only */
+    int volFogNight;         /* 1 = the volumetric fog in dark places, where the map fogs to black (config key: vol_fog_night); default 0 */
+    float volFogNightDensity;/* its thickness there, 0.1..3, 1 = a tenth of the lit fog's (config key: vol_fog_night_density); default 1 */
     int rayTracing;          /* 1 = ray tracing on: the rt_* effects below apply only under it (config key: ray_tracing); default 0. A config with an effect on and no such key is read as on */
     int rtShadows;           /* 1 = ray-traced flashlight shadows in place of the shadow map, where the renderer and GPU can (config key: rt_shadows); default 0 */
     int rtReflections;       /* 1 = ray-traced reflections on the surfaces gamedata/rt_materials.txt names (config key: rt_reflections); default 0 */

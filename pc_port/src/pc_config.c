@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 #include "pc_config.h"
+#include "pc_shader_looks.h"
 #include "lang_pack.h"
 #include "pc_title_style.h"
 #include "lang_text.h"
@@ -210,6 +211,9 @@ s_PcConfig g_PcConfig = {
     .shadowMapSize           = 1024,
     .volFog                  = 0,
     .volFogDensity           = 1.0f,
+    .volFogIndoor            = 1,
+    .volFogNight             = 0,
+    .volFogNightDensity      = 1.0f,
     .rayTracing              = 0,
     .rtShadows               = 0,
     .rtReflections           = 0,
@@ -790,6 +794,11 @@ void PcConfig_Load(const char* path)
         {
             g_PcConfig.worldVisibility = (atoi(value) != 0);
         }
+        else if (strcmp(key, "world_visibility_cells") == 0)
+        {
+            int c = atoi(value);
+            g_PcConfig.worldVisibilityCells = (c < 0) ? 0 : ((c > 32) ? 32 : c);
+        }
         else if (strcmp(key, "draw_distance_pct") == 0)
         {
             /* Above ~210 the view-space Z (Q8 in an s16 scratch) wraps past 128u. */
@@ -1349,6 +1358,14 @@ void PcConfig_Load(const char* path)
         {
             g_PcConfig.fmvPsxVolume = atoi(value) ? 1 : 0;
         }
+        else if (strcmp(key, "post_process_legacy") == 0)
+        {
+            g_PcConfig.postProcessLegacy = atoi(value) ? 1 : 0;
+        }
+        else if (strncmp(key, "shader.", 7) == 0)
+        {
+            PcShaderLooks_ConfigKey(key + 7, value);
+        }
         else if (strcmp(key, "post_process_intensity") == 0)
         {
             float v = (float)atof(value);
@@ -1874,6 +1891,19 @@ else if (strcmp(key, "enable_plugins") == 0)
         else if (strcmp(key, "vol_fog") == 0)
         {
             g_PcConfig.volFog = (SH_VOLFOG && atoi(value)) ? 1 : 0;
+        }
+        else if (strcmp(key, "vol_fog_indoor") == 0)
+        {
+            g_PcConfig.volFogIndoor = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "vol_fog_night") == 0)
+        {
+            g_PcConfig.volFogNight = atoi(value) ? 1 : 0;
+        }
+        else if (strcmp(key, "vol_fog_night_density") == 0)
+        {
+            float v = (float)atof(value);
+            g_PcConfig.volFogNightDensity = (v < 0.1f) ? 0.1f : ((v > 3.0f) ? 3.0f : v);
         }
         else if (strcmp(key, "vol_fog_density") == 0)
         {
@@ -2423,6 +2453,11 @@ static void PcConfig_SimpleNewPlayer(void)
     PcConfig_SimplePresetApply(PcConfig_IsXbox() ? PC_SIMPLE_LOW : PC_SIMPLE_NORMAL);
 }
 
+/* The presets' World Visibility: 160 m. In map2_s00 at its heaviest view it
+ * took about a tenth off a whole-town frame against Full; most of what is past
+ * it there is fogged anyway. */
+#define PC_SIMPLE_TOWN_CELLS 4
+
 /* hero: -1 = the preset leaves Hero Light alone. */
 /* rt: 0 = no ray tracing, else its level, with rtHalf, rtRays (shadow), rtAoRays
  * and rtGi (bounce rays, 0 = no bounce light). */
@@ -2453,15 +2488,18 @@ static void PcConfig_SimplePresetValues(int p, SimplePreset* v)
     v->pplight = (p >= PC_SIMPLE_NORMAL);
     v->charaPp = (p >= PC_SIMPLE_NORMAL);
     v->hero    = (p >= PC_SIMPLE_HIGH) ? 2 : -1;
-    /* Volumetric fog from High up. */
-    v->volFog  = SH_VOLFOG && (p >= PC_SIMPLE_HIGH);
+    /* Volumetric fog from Normal up, and in every RT preset. */
+    v->volFog  = SH_VOLFOG && (p >= PC_SIMPLE_NORMAL || rt != 0);
 
     /* The whole map loaded up front: every preset where there is the memory
      * for it; on a phone or in a browser only from Normal up. */
     v->preload = PC_SIMPLE_IN_GAME_ONLY ? (p >= PC_SIMPLE_NORMAL) : 1;
-    /* Ultra thins the fog and draws the whole town through it. */
-    v->town = (p >= PC_SIMPLE_ULTRA);
-    v->fog  = v->town ? 0.95f : d->fogStrength;
+    /* High and RT High up draw the town, to 160 m (PC_SIMPLE_TOWN_CELLS).
+     * Where the volumetric fog can stand in for the game's fog it does, at fog
+     * 1.0; without it they thin the game's fog instead, as nothing past 1.0
+     * would show. */
+    v->town = (p >= PC_SIMPLE_HIGH);
+    v->fog  = (v->town && !SH_VOLFOG) ? 0.95f : d->fogStrength;
 
     if (p == PC_SIMPLE_ORIGINAL)
     {
@@ -2548,7 +2586,9 @@ int PcConfig_SimplePresetDetect(void)
             g_PcConfig.flashlightMode != v.flash || g_PcConfig.shadowMapSize != v.shadow ||
             g_PcConfig.bulletDecals != v.decals || (g_PcConfig.preloadChunks != 0) != v.preload ||
             g_PcConfig.fogStrength > v.fog + 0.005f || g_PcConfig.fogStrength < v.fog - 0.005f ||
-            (v.town && (!g_PcConfig.worldVisibility || !g_PcConfig.wholeMapExteriors)) ||
+            (v.town && (!g_PcConfig.worldVisibility || !g_PcConfig.wholeMapExteriors ||
+                        g_PcConfig.worldVisibilityCells != PC_SIMPLE_TOWN_CELLS)) ||
+            (v.volFog && !v.town && g_PcConfig.worldVisibility) ||
             (g_PcConfig.perPixelLighting != 0) != v.pplight || (g_PcConfig.charaPerPixelLight != 0) != v.charaPp ||
             (g_PcConfig.volFog != 0) != v.volFog ||
             (v.hero >= 0 && g_PcConfig.heroLight != v.hero) ||
@@ -2616,6 +2656,9 @@ void PcConfig_SimplePresetApply(int p)
     g_PcConfig.shadowMapSize      = v.shadow;
     g_PcConfig.bulletDecals       = v.decals;
     g_PcConfig.volFog             = v.volFog;
+    /* The original game has no fog in most rooms the flashlight is used in
+     * (the infirmary): the fog there is the player's to add. */
+    g_PcConfig.volFogNight        = 0;
     g_PcConfig.rayTracing         = (v.rt != 0);
     g_PcConfig.rtShadows          = (v.rt != 0);
     g_PcConfig.rtReflections      = (v.rt != 0);
@@ -2638,7 +2681,14 @@ void PcConfig_SimplePresetApply(int p)
     g_PcConfig.fogStrength        = v.fog;
     g_PcConfig.wholeMapExteriors  = v.town ? 1 : d->wholeMapExteriors;
     if (v.town)
-        g_PcConfig.worldVisibility = 1;
+    {
+        g_PcConfig.worldVisibility      = 1;
+        g_PcConfig.worldVisibilityCells = PC_SIMPLE_TOWN_CELLS;
+    }
+    /* Normal and RT Normal: the volumetric fog lies on the game's fog and the
+     * town is not drawn past it. */
+    else if (v.volFog)
+        g_PcConfig.worldVisibility = 0;
     if (PC_SIMPLE_IN_GAME_ONLY)
     {
         /* Original is the PSX's 4:3 picture. Leaving Original gives the screen back;
@@ -2671,6 +2721,7 @@ void PcConfig_SimplePresetApply(int p)
     PRESET_KEY("shadow_resolution",    g_PcConfig.shadowMapSize);
     PRESET_KEY("bullet_decals",        g_PcConfig.bulletDecals);
     PRESET_KEY("vol_fog",              g_PcConfig.volFog);
+    PRESET_KEY("vol_fog_night",        g_PcConfig.volFogNight);
     PRESET_KEY("ray_tracing",          g_PcConfig.rayTracing);
     PRESET_KEY("rt_shadows",           g_PcConfig.rtShadows);
     PRESET_KEY("rt_reflections",       g_PcConfig.rtReflections);
@@ -2692,7 +2743,12 @@ void PcConfig_SimplePresetApply(int p)
     if (v.hero >= 0)
         PRESET_KEY("hero_light",       g_PcConfig.heroLight);
     if (v.town)
+    {
         PRESET_KEY("world_visibility", 1);
+        PRESET_KEY("world_visibility_cells", PC_SIMPLE_TOWN_CELLS);
+    }
+    else if (v.volFog)
+        PRESET_KEY("world_visibility", 0);
     if (p != PC_SIMPLE_ORIGINAL || PC_SIMPLE_IN_GAME_ONLY)
         PRESET_KEY("widescreen_mode", g_PcConfig.widescreenMode);
     if (p != PC_SIMPLE_ORIGINAL)

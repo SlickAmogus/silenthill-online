@@ -4749,6 +4749,17 @@ void MainLoop(void) // 0x80032EE0
             /* The target holds the 3D world alone at this point. The item
              * and map screens run their own camera through the same
              * globals, so GsWSMATRIX does not describe those frames. */
+            {
+                /* The volumetric fog's pass goes on before the frame
+                 * generator takes the world layer, so it is reprojected
+                 * with the world instead of being taken for an overlay. */
+                extern int  g_PcPickupItemActive;
+                extern int  g_PsxPresentLastFrame;
+                extern void PsyX_VolFog_Composite(int worldValid);
+
+                PsyX_VolFog_Composite(g_GameWork.gameState == GameState_InGame && g_PcWorldDrawnThisFrame &&
+                                      !g_PcPickupItemActive && !g_PcMapScreenActive && !g_PsxPresentLastFrame);
+            }
             if (g_PsyX_FrameInterp)
             {
                 extern int g_PcPickupItemActive;

@@ -2176,6 +2176,14 @@ void Pc_ConsoleExec(const char* line)
         extern int g_PcSlopeAlphaFix;
         if (arg[0]) g_PcSlopeAlphaFix = atoi(arg) ? 1 : 0;
         cprintf("slope-alpha invisible-wall fix: %s", g_PcSlopeAlphaFix ? "ON (capped)" : "OFF (original)");
+    } else if (strcmp(cmd, "VFINDOOR") == 0) {
+        /* No menu row: the volumetric fog in lit interiors is on by default. */
+        if (arg[0])
+        {
+            g_PcConfig.volFogIndoor = atoi(arg) ? 1 : 0;
+            PcConfig_SaveKeyValue("vol_fog_indoor", g_PcConfig.volFogIndoor ? "1" : "0");
+        }
+        cprintf("volumetric fog in lit interiors: %s", g_PcConfig.volFogIndoor ? "ON" : "OFF");
     } else if (strcmp(cmd, "VFOV") == 0) {
         extern float g_PsxWorldVScale;
         if (arg[0]) g_PsxWorldVScale = (float)atof(arg);

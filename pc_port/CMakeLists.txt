@@ -52,9 +52,11 @@ endif()
 # ON by default and free to be: ffmpeg is loaded at runtime, so this costs only the
 # headers at build time and nothing is bundled or linked. See the ffmpeg section below.
 option(SH_FMV_FFMPEG "Enable ffmpeg FMV fallback decoder (h264/h265/vp9/av1, mp4/mkv/webm)" ${SH_DESKTOP_FEATURE_DEFAULT})
-# The volumetric fog is not released yet (see pc_config.h): OFF in every
-# shipped build, ON only in a dev build that is testing it.
-option(SH_VOLFOG "Volumetric fog setting (unreleased)" OFF)
+# The volumetric fog (see pc_config.h). OFF builds without the setting, its
+# presets and its menu rows. Off on web and mobile: PsyX_volfog.cpp draws it
+# only under RENDERER_OGL, and the presets would otherwise trade the game's
+# fog and the far town for a fog the GLES renderer cannot show.
+option(SH_VOLFOG "Volumetric fog setting" ${SH_DESKTOP_FEATURE_DEFAULT})
 if(SH_VOLFOG)
     add_compile_definitions(SH_VOLFOG=1)
 endif()
@@ -435,6 +437,28 @@ add_custom_command(TARGET SilentHillPC POST_BUILD
 # macOS: the same directory holds libEGL.dylib + libGLESv2.dylib for the
 # renderer=metal backend (ANGLE's Metal device). make_app.sh moves them into
 # Contents/Frameworks when packaging the app.
+# librashader, for the post-process looks that run RetroArch shader presets
+# (PsyX_rashader.cpp). The game loads it at run time and keeps the built-in
+# looks without it. pc_port/librashader/<platform>/ holds the pinned
+# librashader-v0.12.0 build (MPL-2.0: assets/licenses/), committed so a build
+# and every update ship it; the game checks its ABI/API version at load.
+# windows: x86_64 release DLL. macos: arm64 release dylib. linux: x86_64 .so
+# built from the tag in an Ubuntu 22.04 container (the Linux CI's glibc).
+if(WIN32)
+    set(SH_LIBRASHADER_DIR "${CMAKE_SOURCE_DIR}/librashader/windows")
+elseif(APPLE)
+    set(SH_LIBRASHADER_DIR "${CMAKE_SOURCE_DIR}/librashader/macos")
+elseif(UNIX AND NOT ANDROID AND NOT EMSCRIPTEN)
+    set(SH_LIBRASHADER_DIR "${CMAKE_SOURCE_DIR}/librashader/linux")
+endif()
+if(SH_LIBRASHADER_DIR AND EXISTS "${SH_LIBRASHADER_DIR}")
+    add_custom_command(TARGET SilentHillPC POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                "${SH_LIBRASHADER_DIR}" "$<TARGET_FILE_DIR:SilentHillPC>"
+        COMMENT "Copying librashader (shader preset looks)"
+    )
+endif()
+
 if((WIN32 OR APPLE) AND EXISTS "${CMAKE_SOURCE_DIR}/angle")
     add_custom_command(TARGET SilentHillPC POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
