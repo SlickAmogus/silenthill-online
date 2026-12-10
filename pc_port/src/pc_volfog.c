@@ -21,6 +21,18 @@ static float s_prev[1 + NPC_COUNT_MAX][3];
 static s32   s_prevChara[1 + NPC_COUNT_MAX];
 static int   s_prevValid[1 + NPC_COUNT_MAX];
 
+/* The body's own collision cylinder, so what clears the mist is the body and
+ * not a ring around it. Some keyframe tables store it negated; a zero (Harry
+ * mid get-up, a character between keyframes) keeps a person's width. */
+static float VolFog_Radius(const s_SubCharacter* chara)
+{
+    float r = fabsf((float)chara->collision.cylinder.radius / 4096.0f);
+
+    if (r < 0.05f)
+        return 0.3f;
+    return (r > 1.5f) ? 1.5f : r;
+}
+
 static void VolFog_ToMetres(const VECTOR3* p, float out[3])
 {
     out[0] = (float)p->vx / 4096.0f;
@@ -69,6 +81,8 @@ static s32   s_groundX[GROUND_N * GROUND_N], s_groundZ[GROUND_N * GROUND_N];
 static u8    s_groundState[GROUND_N * GROUND_N]; /* 0 unknown, 1 ground, 2 none yet */
 static s32   s_groundMap = -1;
 static int   s_groundTick;
+static float s_lastCenter[3];
+static int   s_running;
 
 static int VolFog_Wrap(int i)
 {
@@ -190,6 +204,35 @@ static int VolFog_ViewToWorld(float m[12])
     return 1;
 }
 
+/* Where the fog runs, and how thick, goes by the light, not by indoors or out:
+ * - lit places (the streets by day, a lit interior such as the police
+ *   station): Volumetric Fog, at its intensity, standing in for the game's
+ *   fog (switched off). On a street that needs World Visibility on; with it
+ *   off the game's fog stays there and the volumetric fog lies on top. A lit
+ *   interior always switches it off: both together read far too thick in a
+ *   room (the Levin house), and the volumetric fog alone at 100% looks like
+ *   the original fog there. A lit interior also needs
+ *   vol_fog_indoor (on by default, console only);
+ * - dark places, which are the rooms the game itself lets the flashlight be
+ *   used in (the town at night, the school, the infirmary): Volumetric Fog at
+ *   Night, off by default, at its own intensity, where 100%
+ *   is a tenth of the lit fog's thickness. There the game's black fog is the
+ *   darkness itself and stays: without it the distance it hides would show.
+ * Indoors is the cell under Harry (Pc_PlayerOutdoors), so the cafe and the
+ * Levin house, hosted inside street maps, count as indoors. */
+extern int   g_PsxUsePgxp;
+extern int   Pc_PlayerOutdoors(void);
+
+#define VOLFOG_NIGHT_SCALE 0.1f
+
+/* The game's own answer, from the room's lighting presets before the
+ * daytime_flashlight option touches them: a fog colour test called rooms
+ * such as the infirmary lit, and gave them the daytime fog. */
+static int VolFog_Dark(void)
+{
+    return !g_SysWork.field_2388.isFlashlightUnavailable_16;
+}
+
 void Pc_VolFog_FrameUpdate(void)
 {
     extern int     g_PcWorldDrawnThisFrame;
@@ -198,18 +241,43 @@ void Pc_VolFog_FrameUpdate(void)
     float          dt = (float)g_DeltaTime / 4096.0f;
     int            n = 0, i;
 
-    g_PsyX_VolFog        = g_PcConfig.volFog;
-    g_PsyX_VolFogDensity = g_PcConfig.volFogDensity;
-    if (!g_PcConfig.volFog || !PsyX_VolFog_Supported() || g_GameWork.gameState != GameState_InGame ||
+    {
+        const int dark = VolFog_Dark();
+
+        g_PsyX_VolFog         = g_PcConfig.volFog &&
+                                (dark ? g_PcConfig.volFogNight : (g_PcConfig.volFogIndoor || Pc_PlayerOutdoors()));
+        g_PsyX_VolFogDensity  = dark ? g_PcConfig.volFogNightDensity * VOLFOG_NIGHT_SCALE : g_PcConfig.volFogDensity;
+        g_PsyX_VolFogTakeover = g_PsyX_VolFog && !dark && (g_PcConfig.worldVisibility || !Pc_PlayerOutdoors()) &&
+                                PsyX_VolFog_Supported() && g_PsxUsePgxp;
+    }
+    if (!g_PsyX_VolFog || !PsyX_VolFog_Supported() || g_GameWork.gameState != GameState_InGame ||
         !g_PcWorldDrawnThisFrame || !VolFog_ViewToWorld(m))
     {
         memset(s_prevValid, 0, sizeof(s_prevValid));
+        s_running = 0;
         return;
     }
 
-    VolFog_Body(0, g_SysWork.playerWork.player.model.charaId, &g_SysWork.playerWork.player.position, 0.55f, dt,
+    VolFog_Body(0, g_SysWork.playerWork.player.model.charaId, &g_SysWork.playerWork.player.position,
+                VolFog_Radius(&g_SysWork.playerWork.player), dt,
                 &bodies[n++]);
     memcpy(center, bodies[0].pos, sizeof(center));
+    /* A room change moves Harry metres in a frame, often onto ground the last
+     * room used at another height (another floor, an interior laid over the
+     * street). The floor map kept the old heights and the grid the old fog,
+     * and the last room stood in the haze as a silhouette: both start over,
+     * as they do when the fog comes back after being off. */
+    {
+        const float dx = center[0] - s_lastCenter[0], dy = center[1] - s_lastCenter[1], dz = center[2] - s_lastCenter[2];
+
+        if (!s_running || dx * dx + dz * dz > 9.0f || dy * dy > 2.25f)
+        {
+            memset(s_groundState, 0, sizeof(s_groundState));
+            PsyX_VolFog_Reset();
+        }
+        memcpy(s_lastCenter, center, sizeof(s_lastCenter));
+        s_running = 1;
+    }
     VolFog_Ground(center);
     for (i = 0; i < NPC_COUNT_MAX; i++)
     {
@@ -221,7 +289,7 @@ void Pc_VolFog_FrameUpdate(void)
             continue;
         }
         if (n < PSYX_VOLFOG_MAX_BODIES)
-            VolFog_Body(1 + i, npc->model.charaId, &npc->position, 0.6f, dt, &bodies[n++]);
+            VolFog_Body(1 + i, npc->model.charaId, &npc->position, VolFog_Radius(npc), dt, &bodies[n++]);
     }
     PsyX_VolFog_Frame(m, center, dt, bodies, n);
 }

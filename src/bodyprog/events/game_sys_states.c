@@ -200,10 +200,9 @@ void GameState_InGame_Update(void) // 0x80038BD4
     else
     {
 #ifdef SH_PC_PORT
-        /* On PSX, events run at a different timing cadence where g_DeltaTime=0
-         * during EventCallFunc is compensated by how often events fire.
-         * On PC, this causes cutscene timers to never advance. Use the raw
-         * delta time so timer-based cutscene steps can progress.
+        /* Outside gameplay retail hands every state 0 and lets its handler
+         * restore the clock. The port once gave them the raw clock instead,
+         * after cutscene timers were seen not to advance; see the last branch.
          *
          * EXCEPT SysState_ReadMessage: examining a memo (or anything in the
          * environment) pauses the world on PSX (see the note in
@@ -247,14 +246,14 @@ void GameState_InGame_Update(void) // 0x80038BD4
                 g_DeltaTimeCpy = Q12(0.0f);
             }
         }
-        else if (g_SysWork.sysFlags & SysFlag_DemoActive)
-        {
-            /* Attract demos replay retail: 0 here, the state handler decides. */
-            g_DeltaTime = Q12(0.0f);
-        }
         else
         {
-            g_DeltaTime = g_DeltaTimeRaw;
+            /* Retail: 0, and each state's handler restores the clock from
+             * g_DeltaTimeCpy where its steps need time. The raw clock the port
+             * used here ran every event on top of that restore. The attract
+             * demos run their events and examines frame for frame like the PSX
+             * under this rule (2026-12-06; cutscenes being retested in play). */
+            g_DeltaTime = Q12(0.0f);
         }
 #else
         g_DeltaTime = Q12(0.0f);

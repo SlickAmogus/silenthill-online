@@ -63,6 +63,14 @@ for lib in libEGL.dylib libGLESv2.dylib; do
     fi
 done
 
+# --- librashader (shader preset looks) ----------------------------------------
+# Frameworks/ is the second place PsyX_rashader.cpp looks, as for ANGLE.
+if [ -f "$PC_PORT/librashader/macos/librashader.dylib" ]; then
+    cp "$PC_PORT/librashader/macos/librashader.dylib" "$FW/librashader.dylib"
+    chmod u+w "$FW/librashader.dylib"
+    echo "  bundled librashader.dylib (shader preset looks)"
+fi
+
 # --- Bundle Homebrew libraries ----------------------------------------------
 # Copy every /opt/homebrew or /usr/local dependency into Frameworks/ and point
 # the load commands at it, recursively.

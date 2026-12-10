@@ -1369,20 +1369,37 @@ const char* Pc_Rt_QualityName(int q)
     return (q >= 0 && q < PC_RT_QUALITY_COUNT) ? names[q] : "Custom";
 }
 
-extern int GR_RtWarmUp(void);
+extern int   GR_RtWarmUp(void);
+extern float g_PsyX_FogColor[3];
+extern int   Pc_PlayerOutdoors(void);
 int g_PcRtCullOff = 0;
 
 void Pc_Rt_FrameUpdate(void)
 {
+    static int        s_frame, s_lastTraced = -1000;
     s_RtReflectiveSet set;
+    const float       fogLum = (g_PsyX_FogColor[0] + g_PsyX_FogColor[1] + g_PsyX_FogColor[2]) / 3.0f;
+
+    /* The streets by day: the renderer skips what shows nothing there. The
+     * dark streets (black fog) and buildings keep everything. */
+    g_PsyX_RtDaylight = Pc_PlayerOutdoors() && fogLum >= 0.12f;
 
     if (!PC_RT_BUILT)
         return;
 
     /* A mirror shows what is off screen, and so do a shadow and bounced
      * light: with the game's view culling on, the world ended at the edge
-     * of the screen in a reflection. Only with a ray-traced effect running. */
-    g_PcRtCullOff = Pc_Rt_AnyOn() && GR_RtWarmUp();
+     * of the screen in a reflection. Only while the tracer is running (the
+     * last half second): drawing every chunk of a street behind the camera
+     * cost frames by day, with no lamp lit and nothing to reflect. The frame
+     * it starts again, culling is still on; the next one has the world. */
+    s_frame++;
+    if (g_PsyX_RtTraced)
+    {
+        s_lastTraced    = s_frame;
+        g_PsyX_RtTraced = 0;
+    }
+    g_PcRtCullOff = Pc_Rt_AnyOn() && GR_RtWarmUp() && s_frame - s_lastTraced < 30;
 
     /* Asked only by a ray-traced frame. */
     g_PsyX_RtPoolTexture = HiresOverride_PoolSlotPeek;

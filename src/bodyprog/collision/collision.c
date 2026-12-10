@@ -96,8 +96,11 @@ struct s_WallEdgeDbg g_WallEdgeDbg;
  * way and can return a HUGE fake rise -> alpha -> ~0 -> Harry's whole step is
  * zeroed on flat ground. No wall-clamp, no wall-edge, nothing touching him: exactly
  * the reported bug, and worse the faster he runs. 1 = cap the slope factor so a
- * non-walkable (near-vertical) "slope" can't zero movement; console `ALPHA 0/1`. */
-int g_PcSlopeAlphaFix = 1;
+ * non-walkable (near-vertical) "slope" can't zero movement; console `ALPHA 0/1`.
+ * Off by default since 2026-12-06: the reads came from tilted cells, and the
+ * sine, cosine and square roots under them now compute what retail does, which
+ * may have been the difference. Being retested in play; ALPHA 1 brings it back. */
+int g_PcSlopeAlphaFix = 0;
 
 /* Live diagnostics for the invisible-wall fixes (shown on the collision panel) so
  * we can tell at a glance whether they're firing: g_LastOffsetAlphaQ12 = the RAW
