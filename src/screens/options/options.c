@@ -46,6 +46,7 @@
 extern int Ios_ShowRetroAchievementsLogin(void);
 #endif
 #include "pc_config.h"
+#include "pc_shader_looks.h"
 #include "pc_mouse_cursor.h"
 #include "map_registry.h"
 #include "lang_text.h" /* PAL Language row (title-screen options) */
@@ -195,7 +196,7 @@ int Pc_ExitToMenuRowActive(void)
 }
 
 
-enum { PCK_INT, PCK_RES, PCK_FILTER, PCK_WINMODE, PCK_VSYNC, PCK_SLIDER, PCK_MAP, PCK_FLMODE, PCK_PAD, PCK_DITHER, PCK_PRESET, PCK_SDITHER, PCK_CFGMODE, PCK_NEXT, PCK_PREV, PCK_BACK, PCK_RESET, PCK_STORAGE, PCK_RALOGIN, PCK_TOTITLE, PCK_QOLMODS, PCK_CHARA };
+enum { PCK_INT, PCK_RES, PCK_FILTER, PCK_WINMODE, PCK_VSYNC, PCK_SLIDER, PCK_MAP, PCK_FLMODE, PCK_PAD, PCK_DITHER, PCK_PRESET, PCK_SDITHER, PCK_CFGMODE, PCK_POST, PCK_NEXT, PCK_PREV, PCK_BACK, PCK_RESET, PCK_STORAGE, PCK_RALOGIN, PCK_TOTITLE, PCK_QOLMODS, PCK_CHARA };
 
 #if defined(SH_IOS) || defined(__ANDROID__)
 /* Return to the title, armed by one confirm and done by a second.
@@ -329,7 +330,7 @@ static const s_PcOpt PCOPT_G[] = {
      * size given as a resolution (PcOpt_DitherChoices). */
     { "Dithering",      NULL,                           "dithering",            NULL,      0, NULL,      NULL,                          1, PCK_DITHER },
     { "PGXP",           &g_PcConfig.usePgxp,            "use_pgxp",             VAL_ONOFF, 2, LBL_ONOFF, &g_PsxUsePgxp,                 1, PCK_INT    },
-    { "Post_Process",   &g_PcConfig.postProcess,        "post_process",         VAL_POST,  9, LBL_POST,  &g_cfg_postProcess,            1, PCK_INT    },
+    { "Post_Process",   &g_PcConfig.postProcess,        "post_process",         VAL_POST,  9, LBL_POST,  NULL,                          1, PCK_POST   },
     /* Tone_Mapping is on the next page, for the Config_Mode row's room. */
     /* New-Game start map. Moved here from the Camera page, which had run to 12
      * rows (the practical maximum) while this page had room to spare. */
@@ -396,7 +397,7 @@ static const s_PcOpt PCOPT_S[] = {
     /* 1.1 is the PSX-matched density. Lowering it reveals the extra reach that
      * draw_distance_pct buys, rather than just thinning the haze -- the two are
      * meant to be moved together, since either alone disappoints. */
-    { "Fog_Strength",     NULL, "fog_strength",         NULL, 0, NULL, NULL, 1, PCK_SLIDER, &g_PcConfig.fogStrength,         &g_PsyX_FogStrength,         0.0f, 2.0f, 0.05f },
+    { "Original_Fog",     NULL, "fog_strength",         NULL, 0, NULL, NULL, 1, PCK_SLIDER, &g_PcConfig.fogStrength,         &g_PsyX_FogStrength,         0.0f, 2.0f, 0.05f },
     { "FPS_Limit",        &g_PcConfig.fpsCap,         "fps_cap",          VAL_FPS,   5, LBL_FPS,   NULL, 1, PCK_INT  },
     { "FMV_Movie_Vol",    NULL, "fmv_volume",           NULL, 0, NULL, NULL, 1, PCK_SLIDER, &g_PcConfig.fmvVolume,           &g_PcFmvVolume,             0.0f, 1.0f, 0.05f },
     /* Rain and snow step once per rendered frame at 60, or on the original
@@ -653,7 +654,7 @@ static const s_PcOpt PCOPT_SG[] = {
     { "Aspect_Ratio",      &g_PcConfig.widescreenMode,    "widescreen_mode",     VAL_ASPECT, 2, LBL_ASPECT, &g_PcWidescreenMode, 1, PCK_INT },
 #endif
     { "Dithering",      NULL, NULL, NULL, 0, NULL, NULL, 1, PCK_SDITHER },
-    { "Post_Process",   &g_PcConfig.postProcess,        "post_process",         VAL_POST,  9, LBL_POST,  &g_cfg_postProcess,            1, PCK_INT    },
+    { "Post_Process",   &g_PcConfig.postProcess,        "post_process",         VAL_POST,  9, LBL_POST,  NULL,                          1, PCK_POST   },
     { "Tone_Mapping",   &g_PcConfig.tonemap,            "tonemap",              VAL_TONE,  4, LBL_TONE,  &g_cfg_tonemap,                1, PCK_INT    },
     { "Next_Page",      NULL,                           NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_NEXT   },
     { "Back",           NULL,                           NULL,                   NULL,      0, NULL,      NULL,                          0, PCK_BACK   },
@@ -945,6 +946,9 @@ static const char* PcOpt_ValueLabel(const s_PcOpt* e, char* buf, int bufsz)
         return buf;
     }
 #endif
+    if (e->kind == PCK_POST) {
+        return PcShaderLooks_Label(g_PcConfig.postProcess);
+    }
     if (e->field == NULL)
         return "";
     {
@@ -1140,6 +1144,11 @@ static void PcOpt_AdjustRow(const s_PcOpt* e, int dir)
         SH_DBG_ECHO("%s: %s", e->name, PcOpt_ValueLabel(e, vbuf, sizeof(vbuf)));
         return;
     }
+    if (e->kind == PCK_POST) {
+        PcShaderLooks_Step(dir);
+        SH_DBG_ECHO("%s: %s", e->name, PcOpt_ValueLabel(e, vbuf, sizeof(vbuf)));
+        return;
+    }
     if (e->field == NULL)
         return;
 
@@ -1183,6 +1192,17 @@ const void* PcOpt_QuickFind(const char* key)
         for (i = 0; i < count; i++)
             if (tbl[i].key && strcmp(tbl[i].key, key) == 0)
                 return &tbl[i];
+    }
+    /* Simple mode's pages leave out rows its quick menu still shows: the
+     * advanced set's two graphics pages. */
+    if (g_PcConfig.simpleMode) {
+        const s_PcOpt* const advRows[2]  = { PCOPT_G, PCOPT_X };
+        const int            advCount[2] = { (int)(sizeof(PCOPT_G) / sizeof(PCOPT_G[0])),
+                                             (int)(sizeof(PCOPT_X) / sizeof(PCOPT_X[0])) };
+        for (page = 0; page < 2; page++)
+            for (i = 0; i < advCount[page]; i++)
+                if (advRows[page][i].key && strcmp(advRows[page][i].key, key) == 0)
+                    return &advRows[page][i];
     }
     return NULL;
 }
@@ -1235,7 +1255,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_CROSSHAIRMELEE, QO_X_AUTORELOAD,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
        QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
-       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX };
+       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX,
+       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS };
 
 /* display_aspect = crt puts the picture on (4:3 x trim), so one framebuffer
  * pixel lands on screen this many times wider than tall at trim 1.0. It is the
@@ -1369,7 +1390,12 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
     case QO_X_FACEANIM:
         return Pc_LangQuickMenu(g_PcConfig.charaFaceAnim ? "On" : "Off");
     case QO_X_WORLDVIS:
-        return g_PcConfig.worldVisibility ? Pc_LangQuick("Full") : Pc_LangQuickMenu("Off");
+        if (!g_PcConfig.worldVisibility)
+            return Pc_LangQuickMenu("Off");
+        if (g_PcConfig.worldVisibilityCells == 0)
+            return Pc_LangQuick("Full");
+        snprintf(buf, bufsz, "%d m", g_PcConfig.worldVisibilityCells * 40);
+        return buf;
     case QO_X_CROSSHAIRMELEE:
         return Pc_LangQuickMenu(g_PcConfig.crosshairHideMelee ? "On" : "Off");
     case QO_X_LETTERBOX:
@@ -1380,6 +1406,11 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
         return Pc_LangQuickMenu(g_PcConfig.rtDenoise ? "On" : "Off");
     case QO_X_VOLFOG:
         return Pc_LangQuickMenu(g_PcConfig.volFog ? "On" : "Off");
+    case QO_X_VOLFOGNDENS:
+        snprintf(buf, bufsz, "%d%%", (int)(g_PcConfig.volFogNightDensity * 100.0f + 0.5f));
+        return buf;
+    case QO_X_VOLFOGNIGHT:
+        return Pc_LangQuickMenu(g_PcConfig.volFogNight ? "On" : "Off");
     /* Marked "(off)" while the fog is off, like Dream Blur Strength. */
     case QO_X_VOLFOGDENS:
         snprintf(buf, bufsz, "%d%%%s%s", (int)(g_PcConfig.volFogDensity * 100.0f + 0.5f),
@@ -1915,11 +1946,32 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
         break;
     }
     /* Read by every far cap each frame, so it applies live. */
-    case QO_X_WORLDVIS:
-        g_PcConfig.worldVisibility = !g_PcConfig.worldVisibility;
+    /* Off, then how far the town past the 3x3 cells around Harry draws, in
+     * 40 m cells (the near 3x3 always draws in full), then Full. */
+    case QO_X_WORLDVIS: {
+        static const int steps[] = { -1, 2, 3, 4, 6, 8, 0 };
+        const int n   = (int)(sizeof(steps) / sizeof(steps[0]));
+        int       cur = 0, i;
+        char      v[8];
+
+        if (g_PcConfig.worldVisibility)
+        {
+            cur = n - 1;
+            for (i = 1; i < n - 1; i++)
+                if (g_PcConfig.worldVisibilityCells != 0 && g_PcConfig.worldVisibilityCells <= steps[i]) { cur = i; break; }
+        }
+        cur += (dir < 0) ? -1 : 1;
+        if (cur < 0) cur = n - 1;
+        if (cur >= n) cur = 0;
+        g_PcConfig.worldVisibility = (steps[cur] >= 0);
+        if (steps[cur] >= 0)
+            g_PcConfig.worldVisibilityCells = steps[cur];
         PcConfig_SaveKeyValue("world_visibility", g_PcConfig.worldVisibility ? "1" : "0");
+        snprintf(v, sizeof(v), "%d", g_PcConfig.worldVisibilityCells);
+        PcConfig_SaveKeyValue("world_visibility_cells", v);
         Sd_PlaySfx(Sfx_MenuMove, 0, 64);
         break;
+    }
     /* Read by the skinned-character draw each frame, so it applies live. */
     case QO_X_FACEANIM:
         g_PcConfig.charaFaceAnim = !g_PcConfig.charaFaceAnim;
@@ -1974,6 +2026,22 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
     case QO_X_VOLFOG:
         g_PcConfig.volFog = !g_PcConfig.volFog;
         PcConfig_SaveKeyValue("vol_fog", g_PcConfig.volFog ? "1" : "0");
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    case QO_X_VOLFOGNDENS: {
+        char  b[16];
+        float v = g_PcConfig.volFogNightDensity + (float)dir * 0.1f;
+
+        v = (float)(int)(v * 10.0f + 0.5f) / 10.0f;
+        g_PcConfig.volFogNightDensity = (v < 0.1f) ? 0.1f : ((v > 3.0f) ? 3.0f : v);
+        snprintf(b, sizeof(b), "%.2f", g_PcConfig.volFogNightDensity);
+        PcConfig_SaveKeyValue("vol_fog_night_density", b);
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    }
+    case QO_X_VOLFOGNIGHT:
+        g_PcConfig.volFogNight = !g_PcConfig.volFogNight;
+        PcConfig_SaveKeyValue("vol_fog_night", g_PcConfig.volFogNight ? "1" : "0");
         Sd_PlaySfx(Sfx_MenuMove, 0, 64);
         break;
     case QO_X_VOLFOGDENS: {

@@ -323,10 +323,13 @@ static s32 Pc_StickMoveDeflection(void)
     s32 sy  = g_Controller0->sticks_20.sticks_0.leftY;
     s32 mag = SquareRoot0((sx * sx) + (sy * sy));
 
-    /* A demo's recorded stick is never quite centred sideways, and PSX reads
-     * the forward axis alone: the full magnitude latched another run speed and
-     * Harry drifted off the recorded path a few units a step. */
-    if (g_SysWork.sysFlags & SysFlag_DemoActive)
+    /* Tank movement (the classic controls, and every attract demo) reads the
+     * forward axis alone, as retail does: sideways on the stick turns Harry,
+     * it does not make him faster. The full push latched another run speed,
+     * and a demo's recorded stick, never quite centred sideways, drifted off
+     * the recorded path a few units a step. Camera-relative movement (the
+     * shim below) moves along the whole push, so it keeps the magnitude. */
+    if (!s_pcShimMoving || (g_SysWork.sysFlags & SysFlag_DemoActive))
     {
         return ABS(sy);
     }
@@ -12943,23 +12946,6 @@ void Player_Controller(void) // 0x8007F32C
 
     if (g_SysWork.playerCombat.weaponAttack >= WEAPON_ATTACK(EquippedWeaponId_Handgun, AttackInputType_Tap) &&
         g_SysWork.playerWork.extra.lowerBodyState >= PlayerLowerBodyState_Aim
-#ifdef SH_PC_PORT
-        /* Reject fire input ONLY during the gun-raising animations.
-         * Original gate was a positive-list "Aim || AimTargetLock"
-         * but that excluded the AimTargetLockSwitch (23) state that
-         * auto-aim cycles through every time a locked enemy moves
-         * (constantly with a flying AS), making fire feel broken in
-         * combat — user observed "shooting only seems to work outside
-         * of combat". Negative-list approach: allow fire in every
-         * upper-body state >= Aim EXCEPT the two raising states
-         * (AimStart=21, AimStartTargetLock=22) which are gun-raising
-         * animations where the firing pose isn't visually ready.
-         * Attract demos were recorded against the retail gate, which reads
-         * fire during the raise; demo 0's first shot is pressed there. */
-        && ((g_SysWork.sysFlags & SysFlag_DemoActive) ||
-            (g_SysWork.playerWork.extra.upperBodyState != PlayerUpperBodyState_AimStart
-          && g_SysWork.playerWork.extra.upperBodyState != PlayerUpperBodyState_AimStartTargetLock))
-#endif
         )
     {
         g_Player_IsShooting  = g_Controller0->heldBtnFlags & g_GameWorkPtr->config.controllerConfig.action;

@@ -84,7 +84,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_CROSSHAIRMELEE, QO_X_AUTORELOAD,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
        QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
-       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX };
+       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX,
+       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS };
 extern const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz);
 extern void        PcOpt_QuickExtraAdjust(int which, int dir);
 extern void        PcOpt_QuickViewReset(int mode);
@@ -188,10 +189,10 @@ static const QoRowDef s_page0[] = {
     { ROW_OPT,   "render_scale",         0, NULL },
     { ROW_OPT,   "post_process",         0, NULL },
     { ROW_OPT,   "tonemap",              0, NULL },
-    { ROW_OPT,   "fog_strength",         0, NULL },
+    { ROW_OPT,   "fog_strength",         0, "Original Fog Strength" },
     { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },  /* fog below 1.0 only: qo_page0_rows */
     { ROW_EXTRA, NULL, QO_X_VOLFOG,         "Volumetric Fog" },  /* where it can run: qo_page0_rows */
-    { ROW_EXTRA, NULL, QO_X_VOLFOGDENS,     "Volumetric Fog Density" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOGDENS,     "Volumetric Fog Intensity" },
     { ROW_OPT,   "flashlight_mode",      0, NULL },
     { ROW_OPT,   "flashlight_intensity", 0, NULL },
     { ROW_OPT,   "flashlight_size",      0, NULL },
@@ -231,6 +232,9 @@ static const QoRowDef s_page0Simple[] = {
     { ROW_EXTRA, NULL, QO_X_SDITHER,        "Dithering" },
     { ROW_OPT,   "post_process",         0, NULL },
     { ROW_OPT,   "tonemap",              0, NULL },
+    /* The presets set the fog but leave it to the player to change. */
+    { ROW_OPT,   "fog_strength",         0, "Original Fog Strength" },
+    { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },  /* fog below 1.0 only: qo_page0_rows */
     { ROW_PAGE,  NULL, 0,                   "Next page  (HUD & Audio)" },
     { ROW_CLOSE, NULL, 0,                   "Close" },
 };
@@ -604,8 +608,20 @@ static const QoRowDef* qo_page0_rows(int* count)
         }
         if (g_PcConfig.simpleMode)
         {
-            *count = (int)(sizeof(s_page0Simple) / sizeof(s_page0Simple[0]));
-            return s_page0Simple;
+            static QoRowDef s_simple[sizeof(s_page0Simple) / sizeof(s_page0Simple[0])];
+            static int      s_simpleWv = -1;
+            int             n = 0;
+
+            if ((show & 1) != s_simpleWv)
+            {
+                s_simpleWv      = show & 1;
+                s_viewRowsDirty = 1;
+            }
+            for (i = 0; i < (int)(sizeof(s_page0Simple) / sizeof(s_page0Simple[0])); i++)
+                if (!(s_page0Simple[i].kind == ROW_EXTRA && s_page0Simple[i].extra == QO_X_WORLDVIS && !(show & 1)))
+                    s_simple[n++] = s_page0Simple[i];
+            *count = n;
+            return s_simple;
         }
     }
     if (show != s_lastShow)

@@ -218,7 +218,7 @@ static const s_QuickCjk s_MenuCjkTr[] = {
     { "Film_Grain", "フィルムグレイン", "胶片颗粒" },
     { "First_Person_FOV", "一人称の視野角", "第一人称视野" },
     { "Flashlight", "ライト", "手电筒" },
-    { "Fog_Strength", "霧の濃さ", "雾气浓度" },
+    { "Original_Fog", "霧の濃さ", "雾气浓度" },
     { "Fullscreen", "フルスクリーン", "全屏" },
     { "In_Game", "ゲーム内", "游戏内" },
     { "Invert_Mouse_Y", "マウスY軸反転", "反转鼠标 Y 轴" },
