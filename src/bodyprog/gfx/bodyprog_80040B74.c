@@ -2177,9 +2177,20 @@ static int Pc_WholeMapCellOutdoor(s32 cellX, s32 cellZ)
     return s_pcCellOutdoor[cellZ + 8][cellX + 8];
 }
 
-int Pc_WholeMapEnabled(void)
+/* World Visibility has something to show below fog 1.0, where the game's
+ * fog no longer ends the view, and wherever the volumetric fog stands in for
+ * that fog (a daylight street with it on), at any fog strength: there the fog
+ * strength only sets how thick its haze is. */
+static int Pc_WorldVisOn(void)
 {
     extern float g_PsyX_FogStrength;
+    extern int   g_PsyX_VolFogTakeover;
+
+    return g_PcConfig.worldVisibility && (g_PsyX_FogStrength < 1.0f || g_PsyX_VolFogTakeover);
+}
+
+int Pc_WholeMapEnabled(void)
+{
     extern int   g_PsxUsePgxp;
 
     /* The far band is depth-tested on PGXP's per-vertex view depth; without
@@ -2187,21 +2198,43 @@ int Pc_WholeMapEnabled(void)
      * offers to turn PGXP on when the fog is lowered. */
     if (!g_PsxUsePgxp)
         return 0;
+    /* World Visibility is the switch for every mode. The far chunks (outside
+     * the 3x3 around Harry) draw uncapped, while the near ones keep the cap
+     * Pc_WorldVisCap leaves them when it is off: on without it, the town showed
+     * past a fogged band of missing ground between the two. */
+    if (!Pc_WorldVisOn())
+        return 0;
     /* Not in the dark exteriors (black fog: the night town, the late game).
      * Nothing far off is lit enough to see, and drawing the whole town there
      * still costs as much as in daylight. */
     if (g_PcConfig.wholeMapExteriors == 2)
-        return g_PsyX_FogStrength < 1.0f && g_PcConfig.worldVisibility &&
-               (g_WorldEnvWork.fog.color.r >= 40 || g_WorldEnvWork.fog.color.g >= 40 ||
+        return (g_WorldEnvWork.fog.color.r >= 40 || g_WorldEnvWork.fog.color.g >= 40 ||
                 g_WorldEnvWork.fog.color.b >= 40);
     return g_PcConfig.wholeMapExteriors != 0;
 }
 
+/* World Visibility's range: how far the far chunks reach, as a distance in
+ * cells between cell centres from Harry's cell. The range only ever trims
+ * the far set; the 3x3 around Harry is exempt and draws uncapped whenever
+ * the far set draws (Pc_WorldVisCap), so there is never a band between the
+ * two with nothing in it. */
+static int Pc_WholeMapCellOutOfRange(s32 cellX, s32 cellZ)
+{
+    const int r = g_PcConfig.worldVisibilityCells;
+    s32       dx, dz;
+
+    if (r <= 0)
+        return 0;
+    dx = cellX - FLOOR_TO_STEP(Q12_TO_Q8(g_SysWork.playerWork.player.position.vx), Q12_TO_Q8(CHUNK_CELL_SIZE));
+    dz = cellZ - FLOOR_TO_STEP(Q12_TO_Q8(g_SysWork.playerWork.player.position.vz), Q12_TO_Q8(CHUNK_CELL_SIZE));
+    if (dx >= -1 && dx <= 1 && dz >= -1 && dz <= 1)
+        return 0;
+    return dx * dx + dz * dz > r * r;
+}
+
 int Pc_WorldVisCap(int stock)
 {
-    extern float g_PsyX_FogStrength;
-
-    if (g_PsyX_FogStrength >= 1.0f || !g_PcConfig.worldVisibility || stock <= 0)
+    if (!Pc_WorldVisOn() || stock <= 0)
         return stock;
     return 0x7FFFFFFF;
 }
@@ -2227,6 +2260,24 @@ int Pc_WholeMapDrawActive(void)
     pcx = FLOOR_TO_STEP(Q12_TO_Q8(g_SysWork.playerWork.player.position.vx), Q12_TO_Q8(CHUNK_CELL_SIZE));
     pcz = FLOOR_TO_STEP(Q12_TO_Q8(g_SysWork.playerWork.player.position.vz), Q12_TO_Q8(CHUNK_CELL_SIZE));
 
+    return Pc_WholeMapCellOutdoor(pcx, pcz);
+}
+
+/* Whether Harry stands on a street. The map's exterior flag alone takes a
+ * building hosted in a street map (the cafe in map0_s01, the Levin house) for
+ * outdoors; the cell under him, classified as for the whole-town mode, does
+ * not. A map with no room data is taken at its flag. */
+int Pc_PlayerOutdoors(void)
+{
+    s32 pcx;
+    s32 pcz;
+
+    if (!g_Map.isExterior)
+        return 0;
+    if (g_MapOverlayHdr.mapRoomIdxGet == NULL || g_Map.chunkGridCenter == NULL)
+        return 1;
+    pcx = FLOOR_TO_STEP(Q12_TO_Q8(g_SysWork.playerWork.player.position.vx), Q12_TO_Q8(CHUNK_CELL_SIZE));
+    pcz = FLOOR_TO_STEP(Q12_TO_Q8(g_SysWork.playerWork.player.position.vz), Q12_TO_Q8(CHUNK_CELL_SIZE));
     return Pc_WholeMapCellOutdoor(pcx, pcz);
 }
 #endif
@@ -2959,7 +3010,8 @@ void Ipd_ChunkCheckDraw(GsOT* ot, s32 arg1) // 0x80043A24
             {
                 if (curChunk->paddedDistanceToEdge0 > Q12(0.0f) &&
                     (!Pc_WholeMapCellOutdoor(curChunk->cellX, curChunk->cellZ) ||
-                     Pc_WholeMapChunkCulled(curChunk->cellX, curChunk->cellZ, wmConeSlope)))
+                     Pc_WholeMapChunkCulled(curChunk->cellX, curChunk->cellZ, wmConeSlope) ||
+                     Pc_WholeMapCellOutOfRange(curChunk->cellX, curChunk->cellZ)))
                 {
                     continue;
                 }

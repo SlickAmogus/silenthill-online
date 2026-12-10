@@ -212,7 +212,7 @@ static const s_QuickAr s_MenuArTr[] = {
     { "Film_Grain", "حبيبات الفيلم" },
     { "First_Person_FOV", "رؤية الشخص الأول" },
     { "Flashlight", "المصباح" },
-    { "Fog_Strength", "كثافة الضباب" },
+    { "Original_Fog", "كثافة الضباب" },
     { "Fullscreen", "ملء الشاشة" },
     { "In_Game", "داخل اللعبة" },
     { "Invert_Mouse_Y", "عكس محور الفأرة Y" },

@@ -716,7 +716,15 @@ partial class Form1
             "Film Grain",
             "Sharpen",
             "PSX Retro",
-            "Cinematic"});
+            "Cinematic",
+            "CRT Lite",
+            "CRT Royale",
+            "CRT Curved",
+            "Light Sharpen",
+            "VHS",
+            "VHS Soft",
+            "VCR",
+            "PAL VHS"});
             this.comboPost.Location = new System.Drawing.Point(94, 380);
             this.comboPost.Name = "comboPost";
             this.comboPost.Size = new System.Drawing.Size(135, 21);

@@ -424,10 +424,13 @@ public partial class Form1
             v["native_resolution"] = "0"; v["vsync"] = "1"; v["fps_cap"] = "0"; v["use_pgxp"] = "1";
             v["bullet_decals"] = "1"; v["widescreen_mode"] = "1"; v["menu_pillarbox"] = "1";
             v["texture_filter"] = filter[id]; v["msaa"] = msaa[id];
-            if (id >= 4)
+            if (id >= 3)
             {
-                // Ultra thins the fog and draws the whole town through it.
-                v["fog_strength"] = "0.95"; v["whole_map_exteriors"] = "1"; v["world_visibility"] = "1";
+                // High and RT High up draw the town to 160 m (4 cells, as the
+                // game's presets); the volumetric fog stands in for the game's
+                // fog there, so it stays at 1.0.
+                v["fog_strength"] = "1.00"; v["whole_map_exteriors"] = "1"; v["world_visibility"] = "1";
+                v["world_visibility_cells"] = "4";
             }
             v["flashlight_mode"] = flash[id]; v["shadow_resolution"] = shadow[id];
         }
@@ -438,8 +441,10 @@ public partial class Form1
         v["per_pixel_lighting"]    = id >= 2 ? "1" : "0";
         v["chara_per_pixel_light"] = id >= 2 ? "1" : "0";
         if (id >= 3) v["hero_light"] = "2";
-        // Volumetric fog from High up.
-        v["vol_fog"] = id >= 3 ? "1" : "0";
+        // Volumetric fog from Normal up and in every RT preset; where the town
+        // is not drawn it lies on the game's fog.
+        v["vol_fog"] = id >= 2 || rt > 0 ? "1" : "0";
+        if (v["vol_fog"] == "1" && !v.ContainsKey("world_visibility")) v["world_visibility"] = "0";
         // Ray-traced shadows, reflections and ambient occlusion: the RT presets.
         // Half size and few rays on RT Normal, the full picture above it.
         // ray_tracing is the switch over the effects (the game's in-game menus).
@@ -467,7 +472,7 @@ public partial class Form1
         { "render_scale", "1" }, { "native_resolution", "0" }, { "vsync", "0" }, { "fps_cap", "30" },
         { "texture_filter", "0" }, { "msaa", "0" }, { "use_pgxp", "0" }, { "flashlight_mode", "0" },
         { "shadow_resolution", "1024" }, { "bullet_decals", "0" }, { "widescreen_mode", "1" }, { "menu_pillarbox", "1" },
-        { "fog_strength", "1.00" }, { "whole_map_exteriors", "2" }, { "world_visibility", "1" },
+        { "fog_strength", "1.00" }, { "whole_map_exteriors", "2" }, { "world_visibility", "1" }, { "world_visibility_cells", "0" },
         { "per_pixel_lighting", "0" }, { "chara_per_pixel_light", "1" }, { "hero_light", "2" },
         { "ray_tracing", "0" }, { "vol_fog", "0" },
         { "rt_shadows", "0" }, { "rt_reflections", "0" }, { "rt_ao", "0" }, { "rt_half_resolution", "0" },
@@ -498,7 +503,7 @@ public partial class Form1
                 // needs it not switched off.
                 if (kv.Key == "whole_map_exteriors")
                 {
-                    if ((id == 4 || id == 7) && config.Get(kv.Key, "2").Trim() == "0") { same = false; break; }
+                    if ((id == 4 || id == 6 || id == 7) && config.Get(kv.Key, "2").Trim() == "0") { same = false; break; }
                     continue;
                 }
                 // A config from before the switch existed: an effect on was ray tracing on.
@@ -514,6 +519,9 @@ public partial class Form1
     private void SimpleApplyPreset(int id)
     {
         foreach (var kv in SimplePresetValues(id)) config.Set(kv.Key, kv.Value);
+        // Not part of the match: the fog in flashlight rooms is the player's to add,
+        // as the original game has none in most of them.
+        config.Set("vol_fog_night", "0");
         // Ray tracing runs beside the native OpenGL renderer only.
         if (SimpleRtLevel(id) > 0) config.Set("renderer", "gl");
         // Not part of the preset's match: the scale stays the player's to change.

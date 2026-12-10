@@ -23,6 +23,7 @@
 #include "psx_memory.h"
 #include "miniz.h"          /* mz_crc32: distinguish Japanese retail revisions */
 #include "pc_config.h"
+#include "pc_shader_looks.h"
 #include "pc_rt.h"
 #include "hires_override.h" /* HiresOverride_ClampBudgetToVram */
 #include "pc_audio_config.h"
@@ -1478,8 +1479,8 @@ int main(int argc, char* argv[])
     /* Full-screen post-process look (color grade / CRT / scanlines / vignette /
      * grain / sharpen / PSX downsample / cinematic). Runtime-settable; F2 cycles
      * it in-game (dbg_overlay.c). */
-    g_cfg_postProcess = g_PcConfig.postProcess;
-    SH_LOG("Post-process: mode %d", g_cfg_postProcess);
+    PcShaderLooks_Apply();
+    SH_LOG("Post-process: look %d (%s)", g_PcConfig.postProcess, PcShaderLooks_Label(g_PcConfig.postProcess));
 
     /* Tone-map operator on the final image (0=off,1=Reinhard,2=ACES,3=Filmic).
      * Runtime-settable; F3 cycles it in-game (dbg_overlay.c). */

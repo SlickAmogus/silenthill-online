@@ -61,6 +61,9 @@ jobs:
           mkdir -p "$STAGE/gamedata/save"
           # Shipped runtime assets (pc_port/assets/ mirrors the game folder layout).
           cp -r pc_port/assets/. "$STAGE/"
+          # librashader for the shader preset looks (pc_port/CMakeLists.txt);
+          # signed with the other dylibs below.
+          cp pc_port/librashader/macos/librashader.dylib "$STAGE/"
 
           # Bundle every Homebrew dylib the binary links (issue #110, then
           # openal-soft): they're linked by absolute /opt/homebrew paths, so users

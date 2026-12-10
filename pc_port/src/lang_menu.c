@@ -254,7 +254,7 @@ static const s_MenuTranslation s_MenuTr[] = {
      * are the widest English row each page already fits: 15 glyphs on System,
      * 17 on Controls/Camera/HUD. Value budgets: 11 on System, 8 on HUD. */
     { "Flashlight",        { "Taschenlampe",       "Lampe",               "Linterna",           "Torcia"          } },
-    { "Fog_Strength",      { "Nebelst\xE4rke",     "Brouillard",          "Intens._niebla",     "Intens._nebbia"  } },
+    { "Original_Fog",      { "Nebelst\xE4rke",     "Brouillard",          "Intens._niebla",     "Intens._nebbia"  } },
     { "Weather_Rate",      { "Wetter-Takt",        "Fr\xE9q._m\xE9t\xE9o", "Frec._clima",       "Freq._meteo"     } },
     { "Third_Person_FOV",  { "3.-Person-FOV",      "FOV_3e_pers.",        "FOV_3ra_pers.",      "FOV_3a_pers."    } },
     { "OTS_FOV",           { "OTS-FOV",            "FOV_OTS",             "FOV_OTS",            "FOV_OTS"         } },

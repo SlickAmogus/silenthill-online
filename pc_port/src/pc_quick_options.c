@@ -37,6 +37,7 @@
 #include "pc_native_menu_draw.h"
 #include "pc_mouse_cursor.h"
 #include "pc_config.h"
+#include "pc_shader_looks.h"
 #include "pc_rt.h"
 #include <PsyX/PsyX_public.h>
 #include "lang_text.h"
@@ -79,15 +80,18 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_LINEGAP, QO_X_CHARALIGHT, QO_X_PPLIGHT, QO_X_HEROLIGHT, QO_X_HEROLIGHTFL, QO_X_FACEANIM,
        QO_X_CROSSHAIRMELEE, QO_X_AUTORELOAD, QO_X_WORLDVIS, QO_X_FLASHAIM,
        QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_RES, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
-       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX };
+       QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX,
+       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS };
 extern const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz);
 extern void        PcOpt_QuickExtraAdjust(int which, int dir);
 extern void        PcOpt_QuickViewReset(int mode);
 
 #define QO_X_QUICK_WEAPONS 1000
+/* Rows of the current post-process look (pc_shader_looks.h): this + row. */
+#define QO_X_SHADER 2000
 #define QO_GARBAGE  48
 #define QO_MAX_ROWS 17
-#define QO_PAGES    12
+#define QO_PAGES    13
 /* Every page lays out on the same row pitch -- the pitch QO_ROW_SLOTS rows
  * would get in the full-height panel -- and the panel shrinks to its rows.
  * Deriving the pitch from each page's own row count made the text a different
@@ -105,7 +109,7 @@ extern void        PcOpt_QuickViewReset(int mode);
  * Left/Right must not trigger it, or scrolling past "Reset View Settings"
  * with the arrows would undo the player's tuning. */
 enum { ROW_OPT = 0, ROW_EXTRA, ROW_PAGE, ROW_CLOSE, ROW_CHEAT, ROW_ACTION };
-enum { QO_A_VIEWRESET = 0, QO_A_KEYBINDS };
+enum { QO_A_VIEWRESET = 0, QO_A_KEYBINDS, QO_A_SHADERRESET };
 
 typedef struct
 {
@@ -147,10 +151,12 @@ static const QoRowDef s_pageGfx1b[] = {
     { ROW_OPT,   "weather_sim_hz",       0, NULL },  /* Weather_Rate: 30 or 60 Hz */
     { ROW_OPT,   "post_process",         0, NULL },
     { ROW_OPT,   "tonemap",              0, NULL },
-    { ROW_OPT,   "fog_strength",         0, NULL },
+    { ROW_OPT,   "fog_strength",         0, "Original Fog Strength" },
     { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },  /* fog below 1.0 only: qo_gfx1b_page */
     { ROW_EXTRA, NULL, QO_X_VOLFOG,         "Volumetric Fog" },  /* where it can run: qo_gfx1b_page */
-    { ROW_EXTRA, NULL, QO_X_VOLFOGDENS,     "Volumetric Fog Density" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOGDENS,     "Volumetric Fog Intensity" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOGNIGHT,    "Volumetric Fog at Night" },  /* fog on only: qo_gfx1b_page */
+    { ROW_EXTRA, NULL, QO_X_VOLFOGNDENS,    "Night Fog Intensity" },      /* and night on */
     { ROW_OPT,   "bullet_decals",        0, NULL },
     { ROW_OPT,   "hd_font",              0, NULL },
     { ROW_OPT,   "builtin_hires",        0, "Load Built-in Materials" },
@@ -171,6 +177,19 @@ static const QoRowDef s_pageGfxSimple[] = {
     { ROW_OPT,   "post_process",         0, NULL },
     { ROW_OPT,   "tonemap",              0, NULL },
     { ROW_EXTRA, NULL, QO_X_FACEANIM,       "Character Face Animation (WIP)" },
+    QO_NAV_ROW,
+    QO_CLOSE_ROW,
+};
+
+/* Simple mode's second graphics page: the fog, which the presets set but
+ * leave the player to change. */
+static const QoRowDef s_pageFogSimple[] = {
+    { ROW_OPT,   "fog_strength",         0, "Original Fog Strength" },
+    { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOG,         "Volumetric Fog" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOGDENS,     "Volumetric Fog Intensity" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOGNIGHT,    "Volumetric Fog at Night" },
+    { ROW_EXTRA, NULL, QO_X_VOLFOGNDENS,    "Night Fog Intensity" },
     QO_NAV_ROW,
     QO_CLOSE_ROW,
 };
@@ -434,24 +453,30 @@ static const QoRowDef* qo_cheat_page(int cpage, int actions, int* count)
 }
 
 /* World Visibility only exists below fog 1.0, where the fog plane no longer
- * ends the view, and the volumetric fog only where the renderer can draw it,
- * so the page drops those rows otherwise. */
-static const QoRowDef* qo_gfx1b_page(int* count)
+ * ends the view, or where the volumetric fog can stand in for that fog (then
+ * at any strength), and the volumetric fog only where the renderer can draw it,
+ * so the page drops those rows otherwise. Where the fog goes beyond the
+ * daytime streets (indoors, dark maps) only matters with it on. */
+static const QoRowDef* qo_fog_rows(const QoRowDef* src, int srcCount, QoRowDef* s_rows, int* count)
 {
-    static QoRowDef s_rows[sizeof(s_pageGfx1b) / sizeof(s_pageGfx1b[0])];
     static int      s_lastShape = -1;
-    const int       wv    = g_PcConfig.fogStrength < 1.0f;
     const int       vf    = SH_VOLFOG && PsyX_VolFog_Supported();
-    const int       shape = wv | (vf << 1);
+    const int       wv    = g_PcConfig.fogStrength < 1.0f || vf;
+    const int       vfOn  = vf && g_PcConfig.volFog;
+    const int       shape = wv | (vf << 1) | (vfOn << 2) | ((g_PcConfig.volFogNight != 0) << 3);
     int             i, n = 0;
 
-    for (i = 0; i < (int)(sizeof(s_pageGfx1b) / sizeof(s_pageGfx1b[0])); i++)
+    for (i = 0; i < srcCount; i++)
     {
-        const QoRowDef* r = &s_pageGfx1b[i];
+        const QoRowDef* r = &src[i];
 
         if (r->kind == ROW_EXTRA && r->extra == QO_X_WORLDVIS && !wv)
             continue;
         if (r->kind == ROW_EXTRA && (r->extra == QO_X_VOLFOG || r->extra == QO_X_VOLFOGDENS) && !vf)
+            continue;
+        if (r->kind == ROW_EXTRA && (r->extra == QO_X_VOLFOGNIGHT || r->extra == QO_X_VOLFOGNDENS) && !vfOn)
+            continue;
+        if (r->kind == ROW_EXTRA && r->extra == QO_X_VOLFOGNDENS && !g_PcConfig.volFogNight)
             continue;
         s_rows[n++] = *r;
     }
@@ -462,6 +487,16 @@ static const QoRowDef* qo_gfx1b_page(int* count)
     }
     *count = n;
     return s_rows;
+}
+
+static const QoRowDef* qo_gfx1b_page(int* count)
+{
+    static QoRowDef s_rows[sizeof(s_pageGfx1b) / sizeof(s_pageGfx1b[0])];
+    static QoRowDef s_simple[sizeof(s_pageFogSimple) / sizeof(s_pageFogSimple[0])];
+
+    if (g_PcConfig.simpleMode)
+        return qo_fog_rows(s_pageFogSimple, (int)(sizeof(s_pageFogSimple) / sizeof(s_pageFogSimple[0])), s_simple, count);
+    return qo_fog_rows(s_pageGfx1b, (int)(sizeof(s_pageGfx1b) / sizeof(s_pageGfx1b[0])), s_rows, count);
 }
 
 /* PGXP Affects Snow means nothing with PGXP off, so the page drops the row then. */
@@ -525,7 +560,38 @@ static const QoRowDef* qo_rt_page(int* count)
     return rows;
 }
 
-enum { QO_PG_GFX1 = 0, QO_PG_GFX1B, QO_PG_GFX2, QO_PG_RT, QO_PG_HUD, QO_PG_AUDIO, QO_PG_VIEW,
+/* The look (CRT and VHS one entry each, with their type below), then the rows
+ * its preset offers: scanline resolution and its own settings. */
+static const QoRowDef* qo_post_page(int* count)
+{
+    static QoRowDef s_rows[PC_SHADER_ROWS + 3];
+    static int      s_lastShape = -1;
+    int             n = 0, shape = g_PcConfig.postProcess, i, any = 0;
+
+    for (i = 0; i < PC_SHADER_ROWS; i++)
+    {
+        const char* name = PcShaderLooks_RowName(i);
+
+        shape = shape * 3 + (name != NULL);
+        if (!name)
+            continue;
+        s_rows[n++] = (QoRowDef){ ROW_EXTRA, NULL, QO_X_SHADER + i, name };
+        any |= i >= 2;
+    }
+    if (any)
+        s_rows[n++] = (QoRowDef){ ROW_ACTION, NULL, QO_A_SHADERRESET, "Reset Effect Settings" };
+    s_rows[n++] = (QoRowDef)QO_NAV_ROW;
+    s_rows[n++] = (QoRowDef)QO_CLOSE_ROW;
+    if (shape != s_lastShape)
+    {
+        s_lastShape     = shape;
+        s_viewRowsDirty = 1;
+    }
+    *count = n;
+    return s_rows;
+}
+
+enum { QO_PG_GFX1 = 0, QO_PG_GFX1B, QO_PG_POST, QO_PG_GFX2, QO_PG_RT, QO_PG_HUD, QO_PG_AUDIO, QO_PG_VIEW,
        QO_PG_CHEATS1, QO_PG_CHEATS2, QO_PG_DEBUG1, QO_PG_DEBUG2, QO_PG_CONTROLS };
 
 #define QO_TABLE(t) (*count = (int)(sizeof(t) / sizeof((t)[0])), (t))
@@ -535,7 +601,7 @@ static int qo_page_step(int page, int dir)
 {
     do
         page = (page + dir + QO_PAGES) % QO_PAGES;
-    while ((g_PcConfig.simpleMode && (page == QO_PG_GFX1B || page == QO_PG_GFX2 || page == QO_PG_RT)) ||
+    while ((g_PcConfig.simpleMode && (page == QO_PG_GFX2 || page == QO_PG_RT)) ||
            (page == QO_PG_RT && !Pc_Rt_Available()));
     return page;
 }
@@ -548,6 +614,7 @@ static const QoRowDef* qo_page_rows(int page, int* count)
     {
         case QO_PG_GFX1:     return qo_gfx1_page(count);
         case QO_PG_GFX1B:    return qo_gfx1b_page(count);
+        case QO_PG_POST:     return qo_post_page(count);
         case QO_PG_GFX2:     return QO_TABLE(s_pageGfx2);
         case QO_PG_RT:       return qo_rt_page(count);
         case QO_PG_HUD:      return QO_TABLE(s_pageHud);
@@ -565,7 +632,7 @@ static const QoRowDef* qo_page_rows(int page, int* count)
 /* The title, and the Previous / Next row's destinations. No slashes in these:
  * the row already separates its two destinations with one. */
 static const char* const s_pageNames[QO_PAGES] = {
-    "Graphics", "Graphics 2", "Lighting & Effects", "Ray Tracing", "HUD", "Audio", "View",
+    "Graphics", "Graphics 2", "Post-Processing", "Lighting & Effects", "Ray Tracing", "HUD", "Audio", "View",
     "Cheats", "Cheat Actions", "Debug", "Debug Actions", "Controls" };
 
 /* ------------------------------------------------------------------ */
@@ -1575,6 +1642,8 @@ static void qo_row_value(const QoRowDef* r, char* out, int n)
         if (r->extra == QO_X_QUICK_WEAPONS) {
             extern int g_PcQuickWeaponsEnabled;
             snprintf(out, (size_t)n, "%s", g_PcQuickWeaponsEnabled ? "On" : "Off");
+        } else if (r->extra >= QO_X_SHADER && r->extra < QO_X_SHADER + PC_SHADER_ROWS) {
+            snprintf(out, (size_t)n, "%s", PcShaderLooks_RowValue(r->extra - QO_X_SHADER, buf, (int)sizeof(buf)));
         } else
             snprintf(out, (size_t)n, "%s", PcOpt_QuickExtraLabel(r->extra, buf, (int)sizeof(buf)));
     }
@@ -1813,6 +1882,8 @@ static void qo_activate(const QoRowDef* r, int dir)
                 g_PcQuickWeaponsEnabled = !g_PcQuickWeaponsEnabled;
                 value = g_PcQuickWeaponsEnabled ? "1" : "0";
                 PcConfig_SaveKeyValues(&key, &value, 1);
+            } else if (r->extra >= QO_X_SHADER && r->extra < QO_X_SHADER + PC_SHADER_ROWS) {
+                PcShaderLooks_RowAdjust(r->extra - QO_X_SHADER, dir);
             } else {
                 PcOpt_QuickExtraAdjust(r->extra, dir);
                 /* The other mode's Graphics page has other rows. */
@@ -2185,6 +2256,11 @@ static void qo_confirm(const QoRowDef* r)
     {
         if (r->extra == QO_A_VIEWRESET)
             PcOpt_QuickViewReset(qo_view_cam_mode());
+        else if (r->extra == QO_A_SHADERRESET)
+        {
+            qo_beep(Sfx_MenuConfirm);
+            PcShaderLooks_ResetSettings();
+        }
         else if (r->extra == QO_A_KEYBINDS)
         {
             qo_beep(Sfx_MenuConfirm);
@@ -2537,6 +2613,10 @@ void Pc_QuickOptions_Draw(void)
 
         if (QO_IS_VALUE_ROW(r->kind))
         {
+            /* Fog Strength does nothing while the volumetric fog stands in for
+             * the game's fog (World Visibility on, a lit place): greyed then. */
+            const float shade = (r->kind == ROW_OPT && r->key && strcmp(r->key, "fog_strength") == 0 &&
+                                 g_PsyX_VolFogTakeover) ? 0.45f : 1.0f;
             qo_row_value(r, txt, (int)sizeof(txt));
             if (s_texValue[i] == 0 || strcmp(txt, s_valueText[i]) != 0)
             {
@@ -2549,11 +2629,11 @@ void Pc_QuickOptions_Draw(void)
                 float lx = rtl ? panelR - pad - (float)s_labelW[i] : panelL + pad;
                 tH = (float)s_labelH[i]; tY = rowMid + tH * 0.5f;
                 qo_quad(s_texLabel[i], NX(lx), NY(tY), NX(lx + s_labelW[i]), NY(tY - tH),
-                        0.92f, 0.92f, 0.95f, dim);
+                        0.92f * shade, 0.92f * shade, 0.95f * shade, dim);
             }
             if (s_texValue[i])
             {
-                float vg = (i == s_sel) ? 1.0f : 0.85f;
+                float vg = ((i == s_sel) ? 1.0f : 0.85f) * shade;
                 float vr = rtl ? panelL + pad : panelR - pad - (float)s_valueW[i];
                 tH = (float)s_valueH[i]; tY = rowMid + tH * 0.5f;
                 qo_quad(s_texValue[i], NX(vr), NY(tY), NX(vr + s_valueW[i]), NY(tY - tH),

@@ -25,6 +25,7 @@
 #include "pc_config.h"
 #include "sh_net.h"
 #include "sh_net_chat.h"
+#include "pc_shader_looks.h"
 
 #include <PsyX/common/glad.h>
 
@@ -2266,17 +2267,8 @@ void DbgOverlay_Update(void)
         static int s_prev_f2 = 0;
         int cur_f2 = ks[SDL_SCANCODE_F2];
         if (cur_f2 && !s_prev_f2 && !ctrlHeld && !textWasOpen) {
-            extern int g_cfg_postProcess;
-            static const char* const s_postNames[] = {
-                "Off", "CRT", "Scanlines", "Vignette", "Color Grade",
-                "Film Grain", "Sharpen", "PSX Retro", "Cinematic"
-            };
-            const int count = (int)(sizeof(s_postNames) / sizeof(s_postNames[0]));
-            g_cfg_postProcess = (g_cfg_postProcess + 1) % count;
-            if (g_cfg_postProcess < 0) g_cfg_postProcess = 0;
-            g_PcConfig.postProcess = g_cfg_postProcess;
-            { char b[8]; snprintf(b, sizeof(b), "%d", g_cfg_postProcess); PcConfig_SaveKeyValue("post_process", b); }
-            SH_DBG_ECHO("F2 Post-process: %s", s_postNames[g_cfg_postProcess]);
+            PcShaderLooks_Step(1);
+            SH_DBG_ECHO("F2 Post-process: %s", PcShaderLooks_Label(g_PcConfig.postProcess));
         }
         s_prev_f2 = cur_f2;
     }
@@ -2472,6 +2464,7 @@ void DbgOverlay_Render(void)
         g_cfg_sceneFrame = (g_GameWork.gameState == GameState_InGame ||
                             g_GameWork.gameState == GameState_MapEvent);
     }
+    PcShaderLooks_Tick();
 
     GLint   vp[4];
     GLint   prev_prog, prev_tex, prev_vao, prev_vbo, prev_fb;
