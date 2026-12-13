@@ -323,13 +323,12 @@ static s32 Pc_StickMoveDeflection(void)
     s32 sy  = g_Controller0->sticks_20.sticks_0.leftY;
     s32 mag = SquareRoot0((sx * sx) + (sy * sy));
 
-    /* Tank movement (the classic controls, and every attract demo) reads the
-     * forward axis alone, as retail does: sideways on the stick turns Harry,
-     * it does not make him faster. The full push latched another run speed,
-     * and a demo's recorded stick, never quite centred sideways, drifted off
-     * the recorded path a few units a step. Camera-relative movement (the
-     * shim below) moves along the whole push, so it keeps the magnitude. */
-    if (!s_pcShimMoving || (g_SysWork.sysFlags & SysFlag_DemoActive))
+    /* A demo's recorded stick is never quite centred sideways, and PSX reads
+     * the forward axis alone: the full magnitude latched another run speed and
+     * Harry drifted off the recorded path a few units a step. Demos only: in
+     * play, classic controls with the forward axis alone slowed or stopped
+     * Harry whenever the stick was angled to turn while walking or running. */
+    if (g_SysWork.sysFlags & SysFlag_DemoActive)
     {
         return ABS(sy);
     }
