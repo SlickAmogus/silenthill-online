@@ -74,7 +74,6 @@
 
 #define QM_TMP_DIR      "gamedata/.qol"
 #define QM_INSTALLED    "gamedata/qol_installed.txt"
-#define QM_OFFERED_KEY  "qol_mods_offered"
 #define QM_CHECKED_KEY  "qol_mods_checked_build"
 #define QM_ASK_KEY      "qol_mods_update_ask"
 
@@ -1407,20 +1406,12 @@ int Pc_QolMods_Frame(int atTitle, int up, int down, int left, int right, int con
             s_titleFrames = 0;
             return 0;
         }
-        /* A second on the title before asking, so it does not land on the
-         * first frame of the menu fading in. */
+        /* A second on the title before the update check, so nothing lands on
+         * the first frame of the menu fading in. New players are no longer
+         * asked to install the mods: the built-in font covers what most of
+         * them were for, and the rest is taste, left to the Options entry. */
         if (!s_offeredThisRun && ++s_titleFrames > 60)
-        {
-            const char* v = Pc_ModConfig_Value(QM_OFFERED_KEY);
             s_offeredThisRun = 1;
-            if (!(v && v[0] == '1'))
-            {
-                PcConfig_SaveKeyValue(QM_OFFERED_KEY, "1");
-                qm_set_mode(QM_PROMPT);
-                Pc_MouseCursor_Show();
-                return 1;
-            }
-        }
         if (s_autoNotice && s_taskState == QT_IDLE)
         {
             qm_auto_show();
