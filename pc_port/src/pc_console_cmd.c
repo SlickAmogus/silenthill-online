@@ -2004,6 +2004,7 @@ void Pc_ConsoleExec(const char* line)
         /* Every layer of the current language in one place. The layers
          * install independently, so "the menus are translated" is no
          * evidence that the story text is. */
+        extern void Pc_LangSelfCheck(void (*out)(const char*, ...));
         Pc_LangSelfCheck(cprintf);
     } else if (strcmp(cmd, "MENUSTYLE") == 0) {
         /* Three main menus, and no disc carries all three: us is a full
@@ -2799,6 +2800,8 @@ void Pc_ConsoleExec(const char* line)
         /* night [0|1] -- a daylight area drawn with the night lighting of the
          * late-game streets, flashlight on. Not saved. */
         extern s32 g_PcNightOverride;
+        extern void Gfx_MapEffectsAssign(s_MapOverlayHdr* mapHdr);
+        extern void Game_TurnFlashlightOn(void);
         if (arg[0] == '1') g_PcNightOverride = 1;
         else if (arg[0] == '0') g_PcNightOverride = 0;
         else g_PcNightOverride = !g_PcNightOverride;
