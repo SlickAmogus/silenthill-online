@@ -1739,10 +1739,10 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
     case QO_X_SPEAKERS: {
         /* Mirrors the main Options "Sound" row: Auto/Stereo/Quad/5.1/7.1,
          * internal mix pinned to Stereo so surround layouts keep their image. */
-        extern void PsyX_SPUAL_SetOutputMode(int mode);
+        extern int Pc_Audio_ApplySpeakerLayout(void);
         g_PcConfig.audioOutput = (g_PcConfig.audioOutput + dir + 5) % 5;
         PcConfig_SaveKeyValue("audio_output", QO_SPEAKER_IDS[g_PcConfig.audioOutput]);
-        PsyX_SPUAL_SetOutputMode(g_PcConfig.audioOutput);
+        Pc_Audio_ApplySpeakerLayout();
         g_GameWork.config.soundType = 0;
         SD_Call(AudioMode_Stereo);
         Sd_PlaySfx(Sfx_MenuMove, 0, 64);
@@ -3812,13 +3812,13 @@ void Options_MainOptionsMenu_Control(void) // 0x801E3770
                     : (g_Controller0->clickedBtnFlags & ControllerFlag_LStickLeft)  ? -1 : 0;
             if (dir != 0)
             {
-                extern void PsyX_SPUAL_SetOutputMode(int mode);
+                extern int Pc_Audio_ApplySpeakerLayout(void);
                 /* String ids exactly as the config parser + launcher use them. */
                 static const char* AUDIO_IDS[] = { "auto", "stereo", "quad", "51", "71", "hrtf" };
                 Sd_PlaySfx(Sfx_MenuMove, 0, 64);
                 g_PcConfig.audioOutput = (g_PcConfig.audioOutput + dir + 5) % 5;
                 PcConfig_SaveKeyValue("audio_output", AUDIO_IDS[g_PcConfig.audioOutput]);
-                PsyX_SPUAL_SetOutputMode(g_PcConfig.audioOutput);
+                Pc_Audio_ApplySpeakerLayout();
                 g_GameWork.config.soundType = 0; /* keep the savegame at Stereo */
                 SD_Call(AudioMode_Stereo);
             }

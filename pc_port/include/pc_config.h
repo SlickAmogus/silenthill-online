@@ -758,6 +758,11 @@ typedef struct {
      * (config key: hero_light) */
     int  heroLight;
 
+    /* 1 (default) lets a map light with its own lamps and, in scenes the
+     * game lights flat, turns surfaces that carry normal maps toward a sun.
+     * (config key: map_lights) */
+    int  mapLights;
+
     /* 1 keeps that fill on while the flashlight is lit; 0 (default) drops it
      * then, since the beam already lights the character and the two together
      * read as a double light. (config key: hero_light_flashlight) */

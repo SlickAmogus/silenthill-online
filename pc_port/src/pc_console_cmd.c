@@ -576,6 +576,8 @@ static const char* const HELP_LINES[] = {
     " freecam [0|1]  free camera (mouse look, WASD, Space/C)",
     " texturetool    free camera + pointer: click a texture, then U/I/O/P/L",
     " daytimelight   flashlight and match in lit areas, on or off (saved)",
+    " night          daylight areas drawn as night, flashlight on (not saved)",
+    " pbrview        show one PBR map: normal, occlusion, roughness, metal, height, off",
     " rtreflections [0|1]  ray-traced reflections (rtmaterials)",
     " rtao [0|1 | strength rays radius]  ray-traced ambient occlusion",
     " rthalf [0|1]         ray tracing at half size (faster)",
@@ -2793,6 +2795,32 @@ void Pc_ConsoleExec(const char* line)
         else g_PcConfig.daytimeFlashlight = !g_PcConfig.daytimeFlashlight;
         PcConfig_SaveKeyValue("daytime_flashlight", g_PcConfig.daytimeFlashlight ? "1" : "0");
         cprintf("flashlight and match in lit areas: %s (from the next door or area)", g_PcConfig.daytimeFlashlight ? "ON" : "OFF");
+    } else if (strcmp(cmd, "NIGHT") == 0) {
+        /* night [0|1] -- a daylight area drawn with the night lighting of the
+         * late-game streets, flashlight on. Not saved. */
+        extern s32 g_PcNightOverride;
+        if (arg[0] == '1') g_PcNightOverride = 1;
+        else if (arg[0] == '0') g_PcNightOverride = 0;
+        else g_PcNightOverride = !g_PcNightOverride;
+        Gfx_MapEffectsAssign((s_MapOverlayHdr*)&g_MapOverlayHdr);
+        if (g_PcNightOverride)
+            Game_TurnFlashlightOn();
+        cprintf("night in daylight areas: %s", g_PcNightOverride ? "ON" : "OFF");
+    } else if (strcmp(cmd, "PBRVIEW") == 0) {
+        /* pbrview [0-5|name] -- one PBR map drawn in place of the picture. */
+        static const char* names[6] = { "off", "normal", "occlusion", "roughness", "metal", "height" };
+        static int         view     = 0;
+        extern void        PsyX_SetPbrView(int view);
+        int                i, pick = -1;
+
+        if (arg[0] >= '0' && arg[0] <= '5')
+            pick = arg[0] - '0';
+        for (i = 0; i < 6 && pick < 0; i++)
+            if (arg[0] != '\0' && strncasecmp(arg, names[i], strlen(arg)) == 0)
+                pick = i;
+        view = (pick >= 0) ? pick : ((view + 1) % 6);
+        PsyX_SetPbrView(view);
+        cprintf("pbr view: %s (0 off, 1 normal, 2 occlusion, 3 roughness, 4 metal, 5 height)", names[view]);
     } else if (strcmp(cmd, "MIXSHADER") == 0) {
         /* mixshader 0|1 -- A/B for the all-format PSX program, which lets
          * prims of different texture formats share one draw call. */
@@ -2944,8 +2972,10 @@ void Pc_ConsoleExec(const char* line)
             if (mode < 0) {
                 cprintf("usage: AUDIOOUT auto|stereo|quad|51|71|hrtf");
             } else {
-                int live = PsyX_SPUAL_ApplyOutputMode(mode);
+                extern int Pc_Audio_ApplySpeakerLayout(void);
+                int live;
                 g_PcConfig.audioOutput = mode;
+                live = Pc_Audio_ApplySpeakerLayout();
                 PcConfig_SaveKeyValue("audio_output", kSpk[mode]);
                 if (!live)
                     cprintf("saved; this OpenAL build can't switch live - restart the game");
