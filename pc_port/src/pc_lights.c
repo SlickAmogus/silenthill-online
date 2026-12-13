@@ -114,6 +114,8 @@ static void ToView(const float* w, float* out, int withTranslation)
     }
 }
 
+extern int Hires_PbrMapCount(void);
+
 void Pc_Lights_Frame(void)
 {
     PsyX_XLight out[PSYX_XLIGHT_MAX];
@@ -128,7 +130,9 @@ void Pc_Lights_Frame(void)
     }
     /* The sun is for scenes the game lights flat. Under the flashlight the
      * beam already shows a surface's relief. */
-    if (s_sunStrength > 0.0f && !g_PsyX_FlashlightActive && g_WorldEnvWork.field_0 != 1)
+    /* It adds nothing to a surface without maps, and any extra light costs the
+     * world its lean shaders, so with no maps loaded it stays out. */
+    if (s_sunStrength > 0.0f && Hires_PbrMapCount() > 0 && !g_PsyX_FlashlightActive && g_WorldEnvWork.field_0 != 1)
     {
         float len;
 

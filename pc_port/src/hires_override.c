@@ -2835,6 +2835,10 @@ typedef struct { GLuint color, nrm, orm; int height; } PbrLink;
 static PbrLink s_pbr[PBR_TABLE];
 static int     s_pbrCount = 0;
 
+/* pc_lights.c: the sun only turns light by a normal map, so with none loaded it
+ * is left out and the world keeps the lean shaders. */
+int Hires_PbrMapCount(void) { return s_pbrCount; }
+
 static struct
 {
     int            active;
