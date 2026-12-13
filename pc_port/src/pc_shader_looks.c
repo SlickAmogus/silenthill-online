@@ -17,6 +17,8 @@ extern int  GR_RaAvailable(void);
 extern void GR_RaSetPreset(const char* path, int inputLines);
 extern void GR_RaParamSet(const char* name, float value);
 extern int  GR_RaParamFind(const char* name, float* initial, float* mn, float* mx, float* step);
+extern void GR_PortSetLook(int look, int lines);
+extern void GR_PortParamSet(int slot, float value);
 
 /* How a look takes its scanline resolution. */
 enum {
@@ -110,6 +112,40 @@ static const struct {
 };
 #define GROUP_COUNT ((int)(sizeof(s_groups) / sizeof(s_groups[0])))
 
+/* Where librashader cannot run, these looks run as single-pass ports of the
+ * same presets (PsyX_postport.inc); the others there fall back to one of
+ * their group. Param names match the presets', so a saved value carries
+ * between the two. Port ids are PsyCross's PORT_*. */
+typedef struct {
+    const char* param;
+    float       def, mn, mx, step;
+    int         slot;
+} PortParam;
+
+typedef struct {
+    int       look;
+    int       port;
+    PortParam p[8];
+} PortLook;
+
+#define PORT_GRAIN_PARAMS                                                                     \
+    { { "GRAIN_AMOUNT", 0.02f, 0.01f, 0.2f, 0.01f, 0 }, { "GRAIN_SIZE", 1.6f, 1.5f, 2.5f, 0.1f, 1 }, \
+      { "COLORED", 0.0f, 0.0f, 1.0f, 1.0f, 2 } }
+
+static const PortLook s_ports[] = {
+    { 9, 1, { { "hardScan", -8.0f, -20.0f, 0.0f, 1.0f, 0 }, { "warpX", 0.031f, 0.0f, 0.125f, 0.01f, 1 },
+              { "warpY", 0.041f, 0.0f, 0.125f, 0.01f, 2 }, { "bloomAmount", 0.15f, 0.0f, 1.0f, 0.05f, 3 },
+              { "brightBoost", 1.0f, 0.0f, 2.0f, 0.05f, 4 }, { "maskDark", 0.5f, 0.0f, 2.0f, 0.1f, 5 },
+              { "maskLight", 1.5f, 0.0f, 2.0f, 0.1f, 6 }, { "shadowMask", 3.0f, 0.0f, 4.0f, 1.0f, 7 } } },
+    { 2, 2, { { "amp", 1.25f, 0.0f, 2.0f, 0.05f, 0 }, { "fauxRes", 240.0f, 144.0f, 480.0f, 1.0f, 1 } } },
+    { 5, 3, PORT_GRAIN_PARAMS },
+    { 8, 3, PORT_GRAIN_PARAMS },
+    { 12, 4, { { "CS_SHARPNESS", 0.4f, 0.0f, 1.0f, 0.1f, 0 } } },
+    { 16, 5, { { "TVNoise", 1.0f, 0.0f, 1.0f, 1.0f, 0 }, { "phosphors", 1.0f, 0.0f, 1.0f, 1.0f, 1 },
+               { "border", 1.0f, 0.0f, 1.0f, 1.0f, 2 } } },
+};
+#define PORT_LOOKS ((int)(sizeof(s_ports) / sizeof(s_ports[0])))
+
 /* The player's values, from config "shader.<id>.<param>" (param "lines" is
  * the scanline resolution). */
 #define MAX_SAVED 96
@@ -124,18 +160,104 @@ static int   s_savedCount = 0;
 static int s_appliedAvail = -1;
 static int s_appliedHeight = -1;
 
-static int look_new(void)
+enum { MODE_LEGACY = 0, MODE_PRESET, MODE_PORT };
+
+static int look_mode(void)
 {
-    return !g_PcConfig.postProcessLegacy && GR_RaAvailable();
+    if (g_PcConfig.postProcessLegacy)
+        return MODE_LEGACY;
+    return GR_RaAvailable() ? MODE_PRESET : MODE_PORT;
+}
+
+static const PortLook* port_find(int idx)
+{
+    for (int i = 0; i < PORT_LOOKS; i++)
+        if (s_ports[i].look == idx)
+            return &s_ports[i];
+    return NULL;
+}
+
+static int look_avail(int idx)
+{
+    switch (look_mode())
+    {
+        case MODE_LEGACY: return idx >= 0 && idx < LEGACY_COUNT;
+        case MODE_PRESET: return idx >= 0 && idx < LOOK_COUNT;
+        default:          return idx >= 0 && idx < LOOK_COUNT && (!s_looks[idx].preset || port_find(idx));
+    }
+}
+
+static const char* group_of(int idx)
+{
+    for (int i = 0; i < GROUP_COUNT; i++)
+        if (s_groups[i].look == idx)
+            return s_groups[i].group;
+    return NULL;
+}
+
+/* The look that runs for a saved choice: itself, else the first of its group
+ * this renderer has (a CRT saved on desktop runs as the ported CRT on Xbox). */
+static int look_resolve(int idx)
+{
+    const char* g;
+
+    if (look_avail(idx))
+        return idx;
+    g = group_of(idx);
+    if (g)
+        for (int i = 0; i < GROUP_COUNT; i++)
+            if (strcmp(s_groups[i].group, g) == 0 && look_avail(s_groups[i].look))
+                return s_groups[i].look;
+    return 0;
+}
+
+static int cur_idx(void)
+{
+    return look_resolve(g_PcConfig.postProcess);
 }
 
 static const Look* look_cur(void)
 {
-    int idx = g_PcConfig.postProcess;
-
-    if (!look_new() || idx < 0 || idx >= LOOK_COUNT)
+    if (look_mode() == MODE_LEGACY)
         return NULL;
-    return &s_looks[idx];
+    return &s_looks[cur_idx()];
+}
+
+static const PortParam* port_param(const char* param)
+{
+    const PortLook* pl = port_find(cur_idx());
+
+    if (pl)
+        for (int i = 0; i < 8 && pl->p[i].param; i++)
+            if (strcmp(pl->p[i].param, param) == 0)
+                return &pl->p[i];
+    return NULL;
+}
+
+static void param_set(const char* param, float value)
+{
+    const PortParam* pp;
+
+    if (look_mode() == MODE_PRESET)
+        GR_RaParamSet(param, value);
+    else if ((pp = port_param(param)) != NULL)
+        GR_PortParamSet(pp->slot, value);
+}
+
+static int param_find(const char* param, float* initial, float* mn, float* mx, float* step)
+{
+    const PortParam* pp;
+
+    if (look_mode() == MODE_PRESET)
+        return GR_RaParamFind(param, initial, mn, mx, step);
+    pp = port_param(param);
+    if (!pp)
+        return 0;
+    if (initial) *initial = pp->def;
+    if (mn) *mn = pp->mn;
+    if (mx) *mx = pp->mx;
+    if (step) *step = pp->step;
+    return 1;
 }
 
 static Saved* saved_find(const char* id, const char* param)
@@ -211,7 +333,7 @@ static int look_value(const Look* L, const char* param, float* out)
             *out = L->defs[i].value;
             return 1;
         }
-    return GR_RaParamFind(param, out, NULL, NULL, NULL);
+    return param_find(param, out, NULL, NULL, NULL);
 }
 
 void PcShaderLooks_Apply(void)
@@ -228,9 +350,34 @@ void PcShaderLooks_Apply(void)
 
         g_cfg_postProcess = (idx >= 0 && idx < LEGACY_COUNT) ? idx : 0;
         GR_RaSetPreset(NULL, 0);
+        GR_PortSetLook(0, 0);
         return;
     }
     g_cfg_postProcess = L->builtin;
+    if (look_mode() == MODE_PORT)
+    {
+        const PortLook* pl = port_find(cur_idx());
+
+        GR_RaSetPreset(NULL, 0);
+        if (!pl)
+        {
+            GR_PortSetLook(0, 0);
+            return;
+        }
+        lines = look_lines(L);
+        GR_PortSetLook(pl->port, L->lineMode == LN_SHRINK ? lines : 0);
+        for (int i = 0; i < 8 && pl->p[i].param; i++)
+            GR_PortParamSet(pl->p[i].slot, pl->p[i].def);
+        for (int i = 0; i < 4 && L->defs[i].param; i++)
+            param_set(L->defs[i].param, L->defs[i].value);
+        for (int i = 0; i < s_savedCount; i++)
+            if (strcmp(s_saved[i].id, L->id) == 0 && strcmp(s_saved[i].param, "lines") != 0)
+                param_set(s_saved[i].param, s_saved[i].value);
+        if (L->lineMode == LN_FAUX)
+            param_set("fauxRes", (float)(lines > 0 ? lines : 240));
+        return;
+    }
+    GR_PortSetLook(0, 0);
     if (!L->preset)
     {
         GR_RaSetPreset(NULL, 0);
@@ -282,7 +429,7 @@ void PcShaderLooks_Tick(void)
 
 int PcShaderLooks_Count(void)
 {
-    return look_new() ? LOOK_COUNT : LEGACY_COUNT;
+    return look_mode() == MODE_LEGACY ? LEGACY_COUNT : LOOK_COUNT;
 }
 
 const char* PcShaderLooks_Label(int idx)
@@ -300,7 +447,10 @@ void PcShaderLooks_Step(int dir)
 
     if (v < 0 || v >= n)
         v = 0;
-    v = (v + dir + n) % n;
+    v = look_resolve(v);
+    do
+        v = (v + dir + n) % n;
+    while (!look_avail(v));
     g_PcConfig.postProcess = v;
     snprintf(b, sizeof(b), "%d", v);
     PcConfig_SaveKeyValue("post_process", b);
@@ -325,9 +475,11 @@ static const char* look_group(int idx, const char** type)
     if (group)
     {
         for (i = 0; i < GROUP_COUNT; i++)
-            if (strcmp(s_groups[i].group, group) == 0 && s_groups[i].look < PcShaderLooks_Count())
+            if (strcmp(s_groups[i].group, group) == 0 && look_avail(s_groups[i].look))
                 members++;
-        if (members > 1)
+        if (members == 1 && type)
+            *type = NULL;
+        if (members >= 1)
             return group;
     }
     if (type)
@@ -354,15 +506,13 @@ static void group_step(int dir)
 {
     const int   n = PcShaderLooks_Count();
     char        cur[32];
-    int         idx = g_PcConfig.postProcess, k;
+    int         idx = cur_idx(), k;
 
-    if (idx < 0 || idx >= n)
-        idx = 0;
     snprintf(cur, sizeof(cur), "%s", look_group(idx, NULL));
     for (k = 0; k < n; k++)
     {
         idx = (idx + dir + n) % n;
-        if (strcmp(look_group(idx, NULL), cur) != 0)
+        if (look_avail(idx) && strcmp(look_group(idx, NULL), cur) != 0)
             break;
     }
     {
@@ -372,13 +522,13 @@ static void group_step(int dir)
         snprintf(g, sizeof(g), "%s", look_group(idx, NULL));
         /* Stepping back lands on the entry's last look; start it from its first. */
         for (k = 0; k < n; k++)
-            if (strcmp(look_group(k, NULL), g) == 0)
+            if (look_avail(k) && strcmp(look_group(k, NULL), g) == 0)
             {
                 idx = k;
                 break;
             }
         last = saved_find("type", g);
-        if (last && (int)last->value >= 0 && (int)last->value < n && strcmp(look_group((int)last->value, NULL), g) == 0)
+        if (last && look_avail((int)last->value) && strcmp(look_group((int)last->value, NULL), g) == 0)
             idx = (int)last->value;
     }
     look_set(idx);
@@ -388,13 +538,13 @@ static void type_step(int dir)
 {
     const int n = PcShaderLooks_Count();
     char      g[32];
-    int       idx = g_PcConfig.postProcess, k;
+    int       idx = cur_idx(), k;
 
     snprintf(g, sizeof(g), "%s", look_group(idx, NULL));
     for (k = 0; k < n; k++)
     {
         idx = (idx + dir + n) % n;
-        if (strcmp(look_group(idx, NULL), g) == 0)
+        if (look_avail(idx) && strcmp(look_group(idx, NULL), g) == 0)
             break;
     }
     saved_set("type", g, (float)idx, 1);
@@ -410,7 +560,7 @@ const char* PcShaderLooks_RowName(int row)
         return "Post Process";
     if (row == 1)
     {
-        look_group(g_PcConfig.postProcess, &type);
+        look_group(cur_idx(), &type);
         return type ? "Type" : NULL;
     }
     if (!L || !L->preset)
@@ -419,7 +569,9 @@ const char* PcShaderLooks_RowName(int row)
         return L->lineMode != LN_NONE ? "Scanline Resolution" : NULL;
     if (row < 3 || row >= PC_SHADER_ROWS)
         return NULL;
-    return L->opts[row - 3].param ? L->opts[row - 3].label : NULL;
+    if (!L->opts[row - 3].param || (look_mode() == MODE_PORT && !port_param(L->opts[row - 3].param)))
+        return NULL;
+    return L->opts[row - 3].label;
 }
 
 static const char* lines_label(const Look* L, int lines)
@@ -441,17 +593,17 @@ const char* PcShaderLooks_RowValue(int row, char* buf, int bufsz)
         return "";
     if (row == 0)
     {
-        snprintf(buf, (size_t)bufsz, "%s", look_group(g_PcConfig.postProcess, NULL));
+        snprintf(buf, (size_t)bufsz, "%s", look_group(cur_idx(), NULL));
         return buf;
     }
     if (row == 1)
     {
-        look_group(g_PcConfig.postProcess, &type);
+        look_group(cur_idx(), &type);
         return type ? type : "";
     }
     if (row == 2)
         return lines_label(L, look_lines(L));
-    if (!GR_RaParamFind(L->opts[row - 3].param, NULL, &mn, &mx, &step) ||
+    if (!param_find(L->opts[row - 3].param, NULL, &mn, &mx, &step) ||
         !look_value(L, L->opts[row - 3].param, &v))
         return "...";
     if (mn == 0.0f && mx == 1.0f && step == 1.0f)
@@ -492,7 +644,7 @@ void PcShaderLooks_RowAdjust(int row, int dir)
         return;
     }
     o = &L->opts[row - 3];
-    if (!GR_RaParamFind(o->param, NULL, &mn, &mx, &step) || !look_value(L, o->param, &v))
+    if (!param_find(o->param, NULL, &mn, &mx, &step) || !look_value(L, o->param, &v))
         return;
     v += (float)dir * step;
     if (v < mn) v = mn;
@@ -500,11 +652,11 @@ void PcShaderLooks_RowAdjust(int row, int dir)
     /* Steps are decimal; summing floats drifts off them. */
     v = roundf(v / step) * step;
     saved_set(L->id, o->param, v, 1);
-    GR_RaParamSet(o->param, v);
+    param_set(o->param, v);
     if (o->link)
     {
         saved_set(L->id, o->link, v * o->linkRatio, 1);
-        GR_RaParamSet(o->link, v * o->linkRatio);
+        param_set(o->link, v * o->linkRatio);
     }
 }
 

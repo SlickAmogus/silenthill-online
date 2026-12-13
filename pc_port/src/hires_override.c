@@ -102,6 +102,8 @@ static char* Png_Inflate(const char* buf, int len, int initialSize, int* outLen,
 #include <PsyX/common/glad.h>
 #include <PsyX/PsyX_backend.h>
 
+static int upload_bptc(unsigned int* tex, const unsigned char* data, int size, int nearest);
+
 #define MAX_HIRES_OVERRIDES 256
 
 typedef struct {
@@ -1256,7 +1258,7 @@ int HiresOverride_PoolSlotRegister(int slotId,
                 pool_layer_drop(ds, r2);
                 pack_credit(&ds->rowPackBytes[r2]);
             }
-            if (Dds_UploadBptc(&ds->glTexture[0], data, (int)size,
+            if (upload_bptc(&ds->glTexture[0], data, (int)size,
                                s_forceNearestUpload ||
                                (probe.width == nativePixelW && probe.height == nativePixelH)) != 0)
             {
@@ -2066,7 +2068,7 @@ int HiresOverride_PoolSlotRegisterDdsKeyed(int slotId, int row,
      * came back bilinear+mipmapped, re-opening the gutterless-cell ghost text
      * a3e7973cf fixed for .png). */
     pool_layer_drop(s, row);
-    if (Dds_UploadBptc(&s->glTexture[row], ddsBytes, (int)ddsSize,
+    if (upload_bptc(&s->glTexture[row], ddsBytes, (int)ddsSize,
                        s_forceNearestUpload ||
                        (w == nativePixelW && h == nativePixelH)) != 0)
     {
@@ -2302,7 +2304,7 @@ int HiresOverride_RegisterDdsKeyed(const char* label,
 
     /* RGBA twin passes 0 here and upload_rgba ORs the font force-nearest in
      * itself; replicate that so format never changes sampling. */
-    if (Dds_UploadBptc(&e->glTexture, ddsBytes, (int)ddsSize, s_forceNearestUpload) != 0)
+    if (upload_bptc(&e->glTexture, ddsBytes, (int)ddsSize, s_forceNearestUpload) != 0)
     {
         e->contentHash = 0;
         if (e->glTexture == 0)
@@ -2828,7 +2830,7 @@ void HiresOverride_LogStats(void)
  * that registration uploads; the renderer asks for them by that texture.
  * With no companion anywhere the table stays empty and the lookup returns at
  * once, so nothing changes for anyone without them. */
-#define PBR_TABLE 1024
+#define PBR_TABLE 8192
 typedef struct { GLuint color, nrm, orm; int height; } PbrLink;
 static PbrLink s_pbr[PBR_TABLE];
 static int     s_pbrCount = 0;
@@ -2873,7 +2875,12 @@ static unsigned char* pbr_read(const char* path, int* w, int* h)
     fseek(f, 0, SEEK_SET);
     buf = (sz > 0 && sz < 64 * 1024 * 1024) ? (unsigned char*)malloc((size_t)sz) : NULL;
     if (buf != NULL && fread(buf, 1, (size_t)sz, f) == (size_t)sz)
-        rgba = stbi_load_from_memory(buf, (int)sz, w, h, &comp, 4);
+    {
+        if (sz >= 4 && memcmp(buf, "DDS ", 4) == 0)
+            rgba = Dds_DecodeRgba(buf, (int)sz, w, h);
+        else
+            rgba = stbi_load_from_memory(buf, (int)sz, w, h, &comp, 4);
+    }
     free(buf);
     fclose(f);
     if (rgba == NULL)
@@ -2972,9 +2979,45 @@ static int upload_rgba(GLuint* tex, const unsigned char* rgba, int w, int h, int
     return rc;
 }
 
+/* A BC7 colour texture never passes through upload_rgba, so it attaches the
+ * pending maps here or a .dds colour would never pick up its _n / _orm. */
+static int upload_bptc(unsigned int* tex, const unsigned char* data, int size, int nearest)
+{
+    int rc = Dds_UploadBptc(tex, data, size, nearest);
+    if (rc == 0)
+    {
+        pbr_drop(*tex);
+        if (s_pbrPending.active)
+            pbr_attach(*tex);
+    }
+    return rc;
+}
+
+/* Maps may ship as .png or as .dds (any format Dds_DecodeRgba expands). */
+static unsigned char* pbr_read_map(char* path, size_t pathSize, const char* stem, const char* suffix, int* w,
+                                   int* h)
+{
+    unsigned char* rgba;
+    FILE*          f;
+
+    snprintf(path, pathSize, "%s%s.png", stem, suffix);
+    f = Pc_LooseFOpen(path, "rb");
+    if (f == NULL && strncmp(stem, BUILTIN_PREFIX, sizeof(BUILTIN_PREFIX) - 1) != 0)
+    {
+        snprintf(path, pathSize, "%s%s.dds", stem, suffix);
+        f = Pc_LooseFOpen(path, "rb");
+        if (f == NULL)
+            snprintf(path, pathSize, "%s%s.png", stem, suffix);
+    }
+    if (f != NULL)
+        fclose(f);
+    rgba = pbr_read(path, w, h);
+    return rgba;
+}
+
 void HiresOverride_PbrBegin(const char* colorPath)
 {
-    static const char* suffix[2] = { "_n.png", "_orm.png" };
+    static const char* suffix[2] = { "_n", "_orm" };
     char               stem[256], path[280];
     const char*        dot;
     const char*        slash;
@@ -2990,8 +3033,7 @@ void HiresOverride_PbrBegin(const char* colorPath)
         stem[dot - stem] = '\0';
     for (k = 0; k < 2; k++)
     {
-        snprintf(path, sizeof(path), "%s%s", stem, suffix[k]);
-        s_pbrPending.rgba[k] = pbr_read(path, &s_pbrPending.w[k], &s_pbrPending.h[k]);
+        s_pbrPending.rgba[k] = pbr_read_map(path, sizeof(path), stem, suffix[k], &s_pbrPending.w[k], &s_pbrPending.h[k]);
         if (s_pbrPending.rgba[k] != NULL)
             SH_DBG("[PBR] %s (%dx%d)", path, s_pbrPending.w[k], s_pbrPending.h[k]);
     }
@@ -3004,12 +3046,10 @@ void HiresOverride_PbrBegin(const char* colorPath)
         unsigned char* rough;
         unsigned char* metal;
 
-        snprintf(path, sizeof(path), "%s_r.png", stem);
-        rough = pbr_read(path, &rw, &rh);
+        rough = pbr_read_map(path, sizeof(path), stem, "_r", &rw, &rh);
         if (rough != NULL)
             SH_DBG("[PBR] %s (%dx%d)", path, rw, rh);
-        snprintf(path, sizeof(path), "%s_m.png", stem);
-        metal = pbr_read(path, &mw, &mh);
+        metal = pbr_read_map(path, sizeof(path), stem, "_m", &mw, &mh);
         if (metal != NULL)
             SH_DBG("[PBR] %s (%dx%d)", path, mw, mh);
         if (rough != NULL || metal != NULL)
@@ -3048,8 +3088,7 @@ void HiresOverride_PbrBegin(const char* colorPath)
         int            hw = 0, hh = 0, x, y;
         unsigned char* hgt;
 
-        snprintf(path, sizeof(path), "%s_h.png", stem);
-        hgt = pbr_read(path, &hw, &hh);
+        hgt = pbr_read_map(path, sizeof(path), stem, "_h", &hw, &hh);
         if (hgt != NULL && s_pbrPending.rgba[0] == NULL)
         {
             s_pbrPending.rgba[0] = (unsigned char*)malloc((size_t)hw * (size_t)hh * 4);

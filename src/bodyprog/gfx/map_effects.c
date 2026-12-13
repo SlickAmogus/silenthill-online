@@ -460,8 +460,30 @@ void Gfx_LoadScreenMapEffectsUpdate(s32 arg0, s32 arg1) // 0x8003EEDC
     Gfx_FlashlightUpdate();
 }
 
+#ifdef SH_PC_PORT
+s32 g_PcNightOverride = 0;
+#endif
+
 void Gfx_MapEffectsUpdate(s32 idx0, s32 idx1, e_PrimitiveType primType, void* primData, s32 arg4, s32 arg5) // 0x8003EF10
 {
+#ifdef SH_PC_PORT
+    /* Console `night`: a daylight area takes the night pair its kind of map
+     * uses elsewhere (outdoors 6/3, indoors 7/4). Done here so the map's own
+     * scripts, which ask for the day preset again, stay overridden. */
+    if (g_PcNightOverride && idx0 == idx1)
+    {
+        if (idx0 == 1)
+        {
+            idx0 = 6;
+            idx1 = 3;
+        }
+        else if (idx0 == 2)
+        {
+            idx0 = 7;
+            idx1 = 4;
+        }
+    }
+#endif
     Gfx_MapEffectsStepUpdate(&MAP_EFFECTS_INFOS[idx0], &MAP_EFFECTS_INFOS[idx1], primType, primData, arg4, arg5);
 }
 

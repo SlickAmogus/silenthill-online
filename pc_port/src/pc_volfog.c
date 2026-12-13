@@ -244,6 +244,7 @@ void Pc_VolFog_FrameUpdate(void)
     {
         const int dark = VolFog_Dark();
 
+        g_PsyX_VolFogSetting  = g_PcConfig.volFog;
         g_PsyX_VolFog         = g_PcConfig.volFog &&
                                 (dark ? g_PcConfig.volFogNight : (g_PcConfig.volFogIndoor || Pc_PlayerOutdoors()));
         g_PsyX_VolFogDensity  = dark ? g_PcConfig.volFogNightDensity * VOLFOG_NIGHT_SCALE : g_PcConfig.volFogDensity;
