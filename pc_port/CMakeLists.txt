@@ -226,14 +226,9 @@ if(IOS OR EMSCRIPTEN)
     list(FILTER PC_PORT_SOURCES EXCLUDE REGEX "pc_ra_http\\.c$")
 endif()
 
-# Neither mobile target ships OpenAL — Android never had it, and Apple removed
-# its OpenAL framework — so the legacy AL renderer is left out of the build
-# entirely and the software stack (xa_player_software.c + PsyX_SPUSoftware,
-# both SDL-sinked) becomes the only audio path. SH_NO_OPENAL collapses
-# xa_player_dispatch.c onto it — see the comment there.
-if(ANDROID OR IOS OR EMSCRIPTEN)
-    list(FILTER PC_PORT_SOURCES EXCLUDE REGEX "xa_player\\.c$")
-endif()
+# Neither mobile target ships OpenAL (Android never had it, Apple removed its
+# framework). xa_player.c is the one XA player for every target: SH_NO_OPENAL
+# compiles its AL sink out and leaves the software-SPU sink as the only path.
 
 # Windows: compile the .rc so the exe carries an application icon (Explorer,
 # taskbar, title bar). windres resolves the ICON path relative to the .rc dir.
@@ -503,21 +498,6 @@ file(GLOB_RECURSE ALL_C_SOURCES
 )
 set_source_files_properties(${ALL_C_SOURCES} PROPERTIES
     COMPILE_DEFINITIONS "static_assert=_Static_assert"
-)
-set_property(SOURCE "${CMAKE_CURRENT_SOURCE_DIR}/src/xa_player.c" APPEND PROPERTY
-    COMPILE_DEFINITIONS
-        "XaPlayer_PlayWithParams=PcLegacyXa_PlayWithParams"
-        "XaPlayer_Play=PcLegacyXa_Play"
-        "XaPlayer_Stop=PcLegacyXa_Stop"
-        "XaPlayer_Update=PcLegacyXa_Update"
-        "XaPlayer_SetVolume=PcLegacyXa_SetVolume"
-        "XaPlayer_SetPauseHold=PcLegacyXa_SetPauseHold"
-        "Xa_IsVoiceAudioDraining=PcLegacyXa_IsVoiceAudioDraining"
-        "Xa_VoiceGapHold=PcLegacyXa_VoiceGapHold"
-        "XaPlayer_SetMasterVolume=PcLegacyXa_SetMasterVolume"
-        "XaPlayer_PlayFile=PcLegacyXa_PlayFile"
-        "XaPlayer_StopFile=PcLegacyXa_StopFile"
-        "XaPlayer_FileAudible=PcLegacyXa_FileAudible"
 )
 if(SH_DEBUG)
     target_compile_definitions(SilentHillPC PRIVATE SH_DEBUG=1)
