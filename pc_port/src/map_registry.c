@@ -253,6 +253,7 @@ void MapRegistry_Load(e_MapIdx id)
     /* Gameplay plugins: notify after the overlay is live. No-op with zero
      * plugins (enable_plugins defaults off). */
     { extern void Pc_Plugins_OnMapLoad(int mapIdx); Pc_Plugins_OnMapLoad((int)id); }
+    { extern void Pc_Lights_OnMapLoad(const char* mapName); Pc_Lights_OnMapLoad(MapRegistry_GetName(id)); }
 }
 
 int MapRegistry_FindByName(const char* name)
