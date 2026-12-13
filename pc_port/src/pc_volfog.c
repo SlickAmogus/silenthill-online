@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "bodyprog/bodyprog.h"
+#include "bodyprog/map/map.h"
 #include "bodyprog/collision/collision.h"
 #include <psyq/libgs.h>
 #include <PsyX/PsyX_public.h>
@@ -245,7 +246,8 @@ void Pc_VolFog_FrameUpdate(void)
         const int dark = VolFog_Dark();
 
         g_PsyX_VolFogSetting  = g_PcConfig.volFog;
-        g_PsyX_VolFog         = g_PcConfig.volFog &&
+        /* Kept out of the final boss arena (map7_s03), where it broke the fight's look. */
+        g_PsyX_VolFog         = g_PcConfig.volFog && g_SavegamePtr->mapIdx != MapIdx_MAP7_S03 &&
                                 (dark ? g_PcConfig.volFogNight : (g_PcConfig.volFogIndoor || Pc_PlayerOutdoors()));
         g_PsyX_VolFogDensity  = dark ? g_PcConfig.volFogNightDensity * VOLFOG_NIGHT_SCALE : g_PcConfig.volFogDensity;
         g_PsyX_VolFogTakeover = g_PsyX_VolFog && !dark && (g_PcConfig.worldVisibility || !Pc_PlayerOutdoors()) &&
