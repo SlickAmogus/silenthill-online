@@ -2289,6 +2289,22 @@ static void Ml_TraceReport(unsigned frames)
 #define PC_GTE_BASE_OFY 8
 static s32 s_heldWorldOfy = PC_GTE_BASE_OFY;
 
+/* Cutscene horizontal shift (cutscene_hshift), PSX columns, + = picture right.
+ * Gameplay keeps the original centre: only cutscenes get it, like cutscene_vshift. */
+float g_PsxCutsceneHShift = 0.0f;
+
+s32 Pc_WorldAnchorOfx(void)
+{
+    extern int g_PsxCutsceneActive;
+
+    if (g_GameWork.gameState == GameState_InGame &&
+        (g_PsxCutsceneActive || g_SysWork.cutsceneBorderState != CutsceneBorderState_None))
+    {
+        return (s32)g_PsxCutsceneHShift;
+    }
+    return 0;
+}
+
 s32 Pc_WorldAnchorOfy(void)
 {
     extern int   g_PsxCutsceneActive;
@@ -4357,7 +4373,7 @@ void MainLoop(void) // 0x80032EE0
                 ofy = 0;
             }
 
-            SetGeomOffset(0, ofy);
+            SetGeomOffset(ofy == 0 ? 0 : Pc_WorldAnchorOfx(), ofy);
 
         }
 

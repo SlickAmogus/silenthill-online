@@ -366,6 +366,10 @@ void Pc_PauseMenu_Update(void)
         {
             block = PM_BLOCK_BOSS;
         }
+        else if (Pc_QuickSave_IntroBlocks())
+        {
+            block = PM_BLOCK_INTRO;
+        }
         PmMenu_Open(&s_menu, block);
         s_open = 1;
         SH_DBG("[PAUSE] open (block %d)", (int)block);
@@ -453,7 +457,8 @@ void Pc_PauseMenu_Update(void)
         case PM_ACT_BLOCKED:
             PauseMenu_Sfx(Sfx_MenuCancel);
             SH_DBG_ECHO("Can't %s %s", (s_menu.sel == PM_ROW_LOAD) ? "load" : "save",
-                        (s_menu.block == PM_BLOCK_BOSS) ? "during a boss fight" : "in a randomizer run");
+                        (s_menu.block == PM_BLOCK_BOSS)  ? "during a boss fight" :
+                        (s_menu.block == PM_BLOCK_INTRO) ? "during the opening" : "in a randomizer run");
             break;
 
         case PM_ACT_RESUME:

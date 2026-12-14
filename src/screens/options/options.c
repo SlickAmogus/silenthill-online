@@ -1256,7 +1256,7 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
        QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
        QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX,
-       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS };
+       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS, QO_X_CUTHSHIFT };
 
 /* display_aspect = crt puts the picture on (4:3 x trim), so one framebuffer
  * pixel lands on screen this many times wider than tall at trim 1.0. It is the
@@ -1502,6 +1502,9 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
         snprintf(buf, bufsz, "%s", Pc_LangQuickFill("{n} rows", "{n}", n));
         return buf;
     }
+    case QO_X_CUTHSHIFT:
+        snprintf(buf, bufsz, "%+d", (int)g_PcConfig.cutsceneHShift);
+        return buf;
     case QO_X_TPSFOV:
         snprintf(buf, bufsz, "%.0f%s%s", g_PcConfig.tpsFov,
                  (g_PcConfig.tpsFov > 71.0f && g_PcConfig.tpsFov < 71.2f) ? " " : "",
@@ -1626,6 +1629,7 @@ void PcOpt_QuickViewReset(int mode)
         g_PcConfig.pixelAspect    = d->pixelAspect;
         g_PcConfig.worldVShift    = d->worldVShift;
         g_PcConfig.cutsceneVShift = d->cutsceneVShift;
+        g_PcConfig.cutsceneHShift = d->cutsceneHShift;
         g_PsxAspectRaw      = g_PcConfig.aspectRaw;
         g_PsxCrtAspectTrim  = g_PcConfig.crtAspectTrim;
         g_PsxWorldHScale    = g_PcConfig.worldHScale;
@@ -1633,6 +1637,10 @@ void PcOpt_QuickViewReset(int mode)
         g_PsxPixelAspect    = g_PcConfig.pixelAspect;
         g_PsxWorldVShift    = g_PcConfig.worldVShift;
         g_PsxCutsceneVShift = g_PcConfig.cutsceneVShift;
+        {
+            extern float g_PsxCutsceneHShift;
+            g_PsxCutsceneHShift = g_PcConfig.cutsceneHShift;
+        }
         PcConfig_SaveKeyValue("display_aspect", g_PcConfig.aspectRaw ? "raw" : "crt");
         snprintf(buf, sizeof(buf), "%.2f", g_PcConfig.crtAspectTrim);  PcConfig_SaveKeyValue("crt_aspect_trim", buf);
         snprintf(buf, sizeof(buf), "%.2f", g_PcConfig.worldHScale);    PcConfig_SaveKeyValue("world_hscale", buf);
@@ -1640,6 +1648,7 @@ void PcOpt_QuickViewReset(int mode)
         snprintf(buf, sizeof(buf), "%.3f", g_PcConfig.pixelAspect);    PcConfig_SaveKeyValue("pixel_aspect", buf);
         snprintf(buf, sizeof(buf), "%.0f", g_PcConfig.worldVShift);    PcConfig_SaveKeyValue("world_vshift", buf);
         snprintf(buf, sizeof(buf), "%.0f", g_PcConfig.cutsceneVShift); PcConfig_SaveKeyValue("cutscene_vshift", buf);
+        snprintf(buf, sizeof(buf), "%.0f", g_PcConfig.cutsceneHShift); PcConfig_SaveKeyValue("cutscene_hshift", buf);
     }
     else if (mode == 1) /* Thirdperson */
     {
@@ -1830,6 +1839,12 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
         extern float g_PsxCutsceneVShift;
         PcOpt_ViewStep(&g_PcConfig.cutsceneVShift, &g_PsxCutsceneVShift,
                        "cutscene_vshift", -60.0f, 60.0f, 1.0f, dir, 2);
+        break;
+    }
+    case QO_X_CUTHSHIFT: {
+        extern float g_PsxCutsceneHShift;
+        PcOpt_ViewStep(&g_PcConfig.cutsceneHShift, &g_PsxCutsceneHShift,
+                       "cutscene_hshift", -60.0f, 60.0f, 1.0f, dir, 2);
         break;
     }
     case QO_X_DREAMSTR: {
