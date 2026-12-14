@@ -1675,6 +1675,10 @@ int main(int argc, char* argv[])
         g_PsxWorldVScale = g_PcConfig.worldVScale;
         g_PsxWorldVShift = g_PcConfig.worldVShift;
         g_PsxCutsceneVShift = g_PcConfig.cutsceneVShift;
+        {
+            extern float g_PsxCutsceneHShift;
+            g_PsxCutsceneHShift = g_PcConfig.cutsceneHShift;
+        }
     }
 
     /* Seed the FPS eye baseline from config so a player's saved head position

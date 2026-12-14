@@ -9,6 +9,7 @@
 int  Pc_QuickSave_BossActive(void);
 /* 1 while that refuses a save: always, unless quicksave_boss is on. */
 int  Pc_QuickSave_BossBlocks(void);
+int  Pc_QuickSave_IntroBlocks(void);
 
 /* Load the save/load screen assets and switch to the original screen. */
 void Pc_QuickSave_OpenSaveScreen(void);

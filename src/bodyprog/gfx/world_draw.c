@@ -476,7 +476,10 @@ void Gfx_InGameDraw(bool arg0) // 0x8003C878
                    s_prevOfy, worldOfy, g_PcPickupItemActive);
         }
         s_prevOfy = worldOfy;
-        SetGeomOffset(0, worldOfy);
+        {
+            extern s32 Pc_WorldAnchorOfx(void);
+            SetGeomOffset(Pc_WorldAnchorOfx(), worldOfy);
+        }
     }
 #endif
     Gfx_WorldObjectsDraw(&g_WorldGfxWork);
