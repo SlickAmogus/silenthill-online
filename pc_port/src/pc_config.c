@@ -310,6 +310,7 @@ s_PcConfig g_PcConfig = {
     .cutsceneVShift      = 0.0f,       /* cutscenes frame via letterbox bars; neutral by default */
     .mouseSensitivity        = 1.0f,
     .controllerSensitivity   = 1.0f,
+    .stickSensitivity        = 1.33f,
 
     /* === CLASSIC scheme: tank controls + fixed PSX camera (the default). The
      * keyboard + controller alternates are intentionally unset (== unbound). === */
@@ -2049,6 +2050,13 @@ else if (strcmp(key, "enable_plugins") == 0)
             if (v < 0.1f) v = 0.1f;
             if (v > 4.0f) v = 4.0f;
             g_PcConfig.controllerSensitivity = v;
+        }
+        else if (strcmp(key, "stick_sensitivity") == 0)
+        {
+            float v = (float)atof(value);
+            if (v < 0.5f) v = 0.5f;
+            if (v > 2.0f) v = 2.0f;
+            g_PcConfig.stickSensitivity = v;
         }
         else if (strcmp(key, "simple_mode") == 0)
         {
