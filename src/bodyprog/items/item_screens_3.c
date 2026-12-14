@@ -1846,6 +1846,15 @@ static inline s16 GetUvOrRandom(void)
 
 void Gfx_Inventory_HealthStatusDraw(void) // 0x80051020
 {
+#ifdef SH_PC_PORT
+    {
+        extern int PcNightmare_IsActive(void);
+        if (PcNightmare_IsActive())
+        {
+            return;
+        }
+    }
+#endif
     s32       tempOverlayY;
     s16       overlayYPos;
     s32       health;

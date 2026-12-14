@@ -1144,6 +1144,16 @@ void Event_ItemTake(e_InvItemId itemId, s32 itemCount, e_EventFlag eventFlagIdx,
         itemCount    = _cnt;
         mapMsgIdxCpy = _msg;
     }
+    {
+        extern int PcNightmare_IsActive(void);
+        if (PcNightmare_IsActive() &&
+            (itemId == InvItemId_HandgunBullets ||
+             itemId == InvItemId_ShotgunShells ||
+             itemId == InvItemId_RifleShells))
+        {
+            itemCount = (itemCount + 1) / 2;
+        }
+    }
 #endif
 
     if (!(g_SysWork.sysFlags & SysFlag_5))
@@ -1299,15 +1309,42 @@ void Event_CommonItemTake(u32 pickupType, e_EventFlag eventFlagIdx) // 0x800879F
             break;
 
         case CommonPickupItemId_HandgunBullets:
+#ifdef SH_PC_PORT
+            {
+                extern int PcNightmare_IsActive(void);
+                s32 nmCount = ammoCountMult * HANDGUN_AMMO_PICKUP_ITEM_COUNT;
+                if (PcNightmare_IsActive()) nmCount = (nmCount + 1) / 2;
+                Event_ItemTake(InvItemId_HandgunBullets, nmCount, eventFlagIdx, MapMsgIdx_HandgunAmmoSelect);
+            }
+#else
             Event_ItemTake(InvItemId_HandgunBullets, ammoCountMult * HANDGUN_AMMO_PICKUP_ITEM_COUNT, eventFlagIdx, MapMsgIdx_HandgunAmmoSelect);
+#endif
             break;
 
         case CommonPickupItemId_ShotgunShells:
+#ifdef SH_PC_PORT
+            {
+                extern int PcNightmare_IsActive(void);
+                s32 nmCount = ammoCountMult * SHOTGUN_AMMO_PICKUP_ITEM_COUNT;
+                if (PcNightmare_IsActive()) nmCount = (nmCount + 1) / 2;
+                Event_ItemTake(InvItemId_ShotgunShells, nmCount, eventFlagIdx, MapMsgIdx_ShotgunAmmoSelect);
+            }
+#else
             Event_ItemTake(InvItemId_ShotgunShells, ammoCountMult * SHOTGUN_AMMO_PICKUP_ITEM_COUNT, eventFlagIdx, MapMsgIdx_ShotgunAmmoSelect);
+#endif
             break;
 
         case CommonPickupItemId_RifleShells:
+#ifdef SH_PC_PORT
+            {
+                extern int PcNightmare_IsActive(void);
+                s32 nmCount = ammoCountMult * RIFLE_AMMO_PICKUP_ITEM_COUNT;
+                if (PcNightmare_IsActive()) nmCount = (nmCount + 1) / 2;
+                Event_ItemTake(InvItemId_RifleShells, nmCount, eventFlagIdx, MapMsgIdx_RifleAmmoSelect);
+            }
+#else
             Event_ItemTake(InvItemId_RifleShells, ammoCountMult * RIFLE_AMMO_PICKUP_ITEM_COUNT, eventFlagIdx, MapMsgIdx_RifleAmmoSelect);
+#endif
             break;
     }
 

@@ -7,18 +7,13 @@
 #include "pc_config.h"
 #include "map_registry.h"
 #include "lang_text.h" /* menu translations + width for recentred entries */
-#include "lang_ar.h"
 #include "pc_title_style.h"
 #include "pc_ach_screen.h"
 #include "pc_coop_menu.h" /* co-op front end (Multiplayer row) */
 #include "pc_coop_screen.h"
-#include "pc_chara_select.h" /* Multiplayer > Character Select, run over the title */
 #include "pc_coop_save.h" /* co-op save load for the host "Start Game" boot */
 #include "pc_mouse_cursor.h"
 #include "pc_native_menu_draw.h"
-#include "pc_pause_menu_core.h"
-#include "pc_qol_update.h"
-#include "pc_qol_mods.h"
 #include "pc_retroachievements.h"
 #endif
 
@@ -97,7 +92,6 @@ static u32 g_MainMenu_VisibleEntryFlags = MAINMENU_BASE_ENTRY_FLAGS;
 static NmScroll s_MainMenu_Scroll;
 static s32      s_MainMenu_Order[MainMenuEntry_Count];
 static s32      s_MainMenu_RowCount;
-static NmConfirm s_ExitConfirm;
 
 static void MainMenu_LayoutSync(void)
 {
@@ -120,89 +114,6 @@ static void MainMenu_LayoutSync(void)
 static s32 MainMenu_RowY(void)
 {
     return (s_MainMenu_RowCount > MAINMENU_WINDOW_SLOTS) ? MAINMENU_SCROLL_ROW_Y : MAINMENU_ROW_Y;
-}
-
-/* The Exit prompt is drawn with the rows' own Gfx_String path, not the native
- * menu font, so it keeps the title's vertically squashed glyphs. The question
- * takes OPTION's row and the answers the row below it. */
-#define MAINMENU_COLUMN_X 158
-
-static const char* const s_ExitConfirmLabels[2] = { "YES", "NO" };
-static const s32         s_ExitConfirmCx[2]     = { MAINMENU_COLUMN_X - 40, MAINMENU_COLUMN_X + 40 };
-
-static s32 MainMenu_ExitConfirmY(void)
-{
-    s32 i;
-
-    MainMenu_LayoutSync();
-    for (i = 0; i < s_MainMenu_RowCount; i++)
-    {
-        if (s_MainMenu_Order[i] == MainMenuEntry_Option)
-        {
-            break;
-        }
-    }
-    return MainMenu_RowY() +
-           ((Nm_SlotBase(s_MainMenu_RowCount, MAINMENU_WINDOW_SLOTS) + i - s_MainMenu_Scroll.top) * MAINMENU_ROW_PITCH);
-}
-
-static s32 MainMenu_TextWidth(const char* str)
-{
-    return Pc_LangMenuTextWidth(Pc_LangMenuText(str));
-}
-
-static s32 MainMenu_MarkedX(s32 cx, const char* label)
-{
-    return cx - ((MainMenu_TextWidth(label) + MainMenu_TextWidth("[")) >> 1);
-}
-
-static void MainMenu_ExitConfirmDraw(void)
-{
-    s32 y = MainMenu_ExitConfirmY();
-    s32 i;
-
-    Gfx_StringSetColor(StringColorId_White);
-    Gfx_StringSetPosition(MAINMENU_COLUMN_X - (MainMenu_TextWidth("QUIT_THE_GAME?") >> 1), y);
-    Gfx_StringDraw("QUIT_THE_GAME?", DEFAULT_MAP_MESSAGE_LENGTH);
-
-    for (i = 0; i < 2; i++)
-    {
-        s32 sel = (i == 0) ? (s_ExitConfirm.yes != 0) : (s_ExitConfirm.yes == 0);
-
-        Gfx_StringSetPosition(MainMenu_MarkedX(s_ExitConfirmCx[i], s_ExitConfirmLabels[i]), y + MAINMENU_ROW_PITCH);
-        Gfx_StringDraw(sel ? "[" : "_", DEFAULT_MAP_MESSAGE_LENGTH);
-        Gfx_StringDraw(s_ExitConfirmLabels[i], DEFAULT_MAP_MESSAGE_LENGTH);
-        if (sel)
-        {
-            Gfx_StringDraw("]", DEFAULT_MAP_MESSAGE_LENGTH);
-        }
-    }
-}
-
-/* -1 none, 0 Yes, 1 No. */
-static s32 MainMenu_ExitConfirmHover(void)
-{
-    s32 mx, my;
-    s32 top = MainMenu_ExitConfirmY() + MAINMENU_ROW_PITCH - 3;
-    s32 i;
-
-    if (!Pc_MouseCursor_UiPos(&mx, &my) || my < top || my >= top + MAINMENU_ROW_PITCH)
-    {
-        return -1;
-    }
-
-    for (i = 0; i < 2; i++)
-    {
-        const char* label = s_ExitConfirmLabels[i];
-        s32         x     = MainMenu_MarkedX(s_ExitConfirmCx[i], label);
-        s32         w     = MainMenu_TextWidth("[") + MainMenu_TextWidth(label) + MainMenu_TextWidth("]");
-
-        if (mx >= x && mx < x + w)
-        {
-            return i;
-        }
-    }
-    return -1;
 }
 
 /* True from the Achievements pick through both fades, which the screen's own
@@ -277,7 +188,6 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
      * boot", any other value overrides the New Game start map below. */
     static s32  coopGuestMap = -1;
     bool        coopMenuOpen = false;
-    bool        exitConfirmActive;
 
     if (skipToGameStep == 0 && g_PcConfig.skipIntros >= 2)
     {
@@ -302,18 +212,12 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
      * achievements screen is up -- the player is reading, not idle. */
     /* A guest waiting in a co-op room (menu open or just in a session) must stay
      * on the main menu: the host's world-boot request is consumed ONLY here, so
-     * an attract demo/FMV pulling the guest off the menu makes it miss Start.
-     * Nor under the Exit confirmation. */
+     * an attract demo/FMV pulling the guest off the menu makes it miss Start. */
     {
         extern int ShSession_Active(void);
-        {
-            extern void Pc_CoopMenu_FollowSession(void);
-            Pc_CoopMenu_FollowSession();
-        }
         int coopHoldsTitle = (Pc_CoopMenu_IsOpen() || ShSession_Active());
         playInGameDemo = g_PcConfig.attractDemos && g_MainMenuState != MenuState_Achievements &&
-                         !coopHoldsTitle && !s_ExitConfirm.open && !Pc_QolUpdate_IsOpen() &&
-                         (((g_Demo_ReproducedCount + 1) % 3) != 0);
+                         !coopHoldsTitle && (((g_Demo_ReproducedCount + 1) % 3) != 0);
     }
 #else
     playInGameDemo = ((g_Demo_ReproducedCount + 1) % 3) != 0;
@@ -443,26 +347,8 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
              * (the save is read into g_GameWork.savegame, copied to autosave so
              * Continue's health>0 branch boots that map). */
             {
-                char coopSave[COOP_SAVE_KEY_MAX];
+                char coopSave[COOP_SAVE_NAME_MAX];
                 int  coopReq = Pc_CoopMenu_TakeStartRequest(coopSave, sizeof(coopSave));
-                /* -hoststeam: host a Steam lobby and start its game with no menu
-                 * input, so the host path can be exercised alone and unattended. */
-                {
-                    extern int  g_PcDebugHostSteam;
-                    extern void ShSession_RequestHost(void);
-                    extern int  ShSession_IsHost(void);
-
-                    if (g_PcDebugHostSteam == 1)
-                    {
-                        ShSession_RequestHost();
-                        g_PcDebugHostSteam = 2;
-                    }
-                    else if (g_PcDebugHostSteam == 2 && ShSession_Active() && ShSession_IsHost())
-                    {
-                        g_PcDebugHostSteam = 0;
-                        coopReq            = 1;
-                    }
-                }
                 extern int ShSession_TakeWorldRequest(void);
                 int  guestMap = ShSession_TakeWorldRequest();
                 if (coopReq == 1)
@@ -497,14 +383,6 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                     g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.enter;
                     g_PcCoopGuestSpawn              = 1;
                 }
-                else if (coopReq == 4)
-                {
-                    /* A living-world player accepted our invite: our own game,
-                     * where we stood, continues as the co-op host game. */
-                    g_PcCoopGame                    = 1;
-                    g_MainMenu_SelectedEntry        = MainMenuEntry_Continue;
-                    g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.enter;
-                }
                 else if (guestMap >= 0 && guestMap <= MapIdx_MAPX_S00)
                 {
                     /* Guest: the host is in this map -- boot a fresh game into it
@@ -513,145 +391,34 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                      * known, so a mid-game joiner does not land at the New Game
                      * spawn across the map from everyone. */
                     extern int g_PcCoopGuestSpawn;
-                    extern int ShSession_TakeWorldSave(void* out, int len);
-                    s_Savegame hostSave;
-                    g_PcCoopGame       = 1;
+                    g_PcCoopGame     = 1;
+                    coopGuestMap     = guestMap;
+                    skipToGameStep   = 1;
                     g_PcCoopGuestSpawn = 1;
-                    if (ShSession_TakeWorldSave(&hostSave, (int)sizeof(hostSave)) && hostSave.mapIdx == guestMap)
-                    {
-                        /* The host's game as it stands (inventory, progress,
-                         * where they are): one playthrough, so it boots as a
-                         * Continue of their save. */
-                        g_GameWork.autosave = hostSave;
-                        if (g_GameWork.autosave.playerHealth <= 0)
-                        {
-                            g_GameWork.autosave.playerHealth = Q12(100.0f);
-                        }
-                        {
-                            extern void ShNet_CoopFilterHostSave(void* save);
-                            ShNet_CoopFilterHostSave(&g_GameWork.autosave);
-                        }
-                        /* The switch position in the host's save is the host's:
-                         * one who walks with the light off handed every joiner
-                         * a dark map with theirs off too. A joiner's own light
-                         * starts on. */
-                        g_GameWork.autosave.itemToggleFlags &= ~ItemToggleFlag_FlashlightOff;
-                        g_MainMenu_SelectedEntry        = MainMenuEntry_Continue;
-                        g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.enter;
-                    }
-                    else
-                    {
-                        coopGuestMap   = guestMap;
-                        skipToGameStep = 1;
-                    }
                     Pc_CoopMenu_Close(); /* the Join page is likely still up */
                 }
             }
 
-            /* Character Select, opened from the Multiplayer menu, runs over it:
-             * it takes the pad first and the menu under it waits. A game that
-             * starts meanwhile (the host pressed Start) closes it. */
-            {
-                static int s_coopWas;
-                const int  starting = skipToGameStep || (g_PcCoopGame && !s_coopWas);
-
-                s_coopWas = g_PcCoopGame;
-                if (Pc_CharaSelect_IsOpen() && starting)
-                    Pc_CharaSelect_Close();
-            }
-            if (Pc_CharaSelect_IsOpen())
-            {
-                NmInput in;
-
-                NmInput_FromGame(&in);
-                if (!Pc_CharaSelect_Update(&in))
-                    Pc_CharaSelect_Close();
-                /* Its Back, clicked, must not land on the menu under it. */
-                Pc_CoopMenu_SwallowClick();
-                g_Controller0->clickedBtnFlags   = 0;
-                g_Controller0->pulsedBtnFlags    = 0;
-                g_Controller0->releasedBtnFlags  = 0;
-                g_Controller0->pulsedGuiBtnFlags = 0;
-                coopMenuOpen = true;
-            }
             /* The co-op menu owns the pad while it is up; the title stays behind
              * it, and the row hit-test and keyboard scroll below are skipped. */
-            else if (Pc_CoopMenu_IsOpen())
+            if (Pc_CoopMenu_IsOpen())
             {
                 /* The overlay handles the mouse itself (hover + click), so drop
                  * mouse-bound pad bits here or a click confirms twice. */
                 unsigned int clk = g_Controller0->clickedBtnFlags & ~Pc_MouseCursor_BoundPadBits();
-                extern void Pc_CoopMenu_MapPressed(void);
-                if (clk & g_GameWorkPtr->config.controllerConfig.map) Pc_CoopMenu_MapPressed();
                 Pc_CoopMenu_Update(
                     (clk & g_GameWorkPtr->config.controllerConfig.cancel) != 0,
                     (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickUp) != 0,
                     (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickDown) != 0,
                     (clk & (g_GameWorkPtr->config.controllerConfig.enter |
                             g_GameWorkPtr->config.controllerConfig.action)) != 0,
-                    (g_Controller0->pulsedBtnFlags & (ControllerFlag_LStickLeft  | ControllerFlag_DpadLeft))  != 0,
-                    (g_Controller0->pulsedBtnFlags & (ControllerFlag_LStickRight | ControllerFlag_DpadRight)) != 0);
+                    (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickLeft) != 0,
+                    (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickRight) != 0);
                 g_Controller0->clickedBtnFlags   = 0;
                 g_Controller0->pulsedBtnFlags    = 0;
                 g_Controller0->releasedBtnFlags  = 0;
                 g_Controller0->pulsedGuiBtnFlags = 0;
                 coopMenuOpen = true;
-            }
-#endif
-
-#ifdef SH_PC_PORT
-            exitConfirmActive = s_ExitConfirm.open;
-            if (exitConfirmActive)
-            {
-                NmInput         in;
-                NmInput         c;
-                s32             hoverAnswer;
-                NmConfirmResult res;
-
-                NmInput_FromGame(&in);
-                hoverAnswer = MainMenu_ExitConfirmHover();
-                {
-                    const int wasYes = (s_ExitConfirm.yes != 0);
-
-                    c   = PmConfirm_ApplyHover(&s_ExitConfirm, &in, hoverAnswer);
-                    res = NmConfirm_Update(&s_ExitConfirm, &c);
-                    if (s_ExitConfirm.open && wasYes != (s_ExitConfirm.yes != 0))
-                    {
-                        SD_Call(Sfx_MenuMove);
-                    }
-                }
-                if (res == NM_CONFIRM_YES)
-                {
-                    SH_DBG("[MENU] Exit selected — closing game");
-                    if (g_ShDebugLog)
-                        fflush(g_ShDebugLog);
-                    exit(0);
-                }
-                else if (res == NM_CONFIRM_NO)
-                {
-                    SD_Call(Sfx_MenuCancel);
-                }
-
-                g_Controller0->pulsedBtnFlags  = 0;
-                g_Controller0->clickedBtnFlags = 0;
-            }
-            else if (!coopMenuOpen)
-            {
-                /* A mod update waiting to be offered (pc_qol_update.c). While its
-                 * question is up the menu under it takes no input, the same way
-                 * the exit question holds it. Never over the co-op menus, and
-                 * never while in a room: a guest there is waiting for the host. */
-                extern int ShSession_Active(void);
-                NmInput    in;
-
-                NmInput_FromGame(&in);
-                if ((Pc_QolUpdate_IsOpen() || !ShSession_Active()) &&
-                    Pc_QolUpdate_TitleFrame(in.left, in.right, in.confirm, in.cancel))
-                {
-                    exitConfirmActive              = true;
-                    g_Controller0->pulsedBtnFlags  = 0;
-                    g_Controller0->clickedBtnFlags = 0;
-                }
             }
 #endif
 
@@ -686,7 +453,7 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
              * to scroll. Rows are hit-tested where MainMenu_MainTextDraw puts them
              * after scrolling, so slot -> compact index -> entry id. */
             MainMenu_LayoutSync();
-            if (!coopMenuOpen && !exitConfirmActive)
+            if (!coopMenuOpen)
             {
                 s32 mx, my;
                 s32 rowY  = MainMenu_RowY();
@@ -746,14 +513,6 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                 g_MainMenu_SelectedEntry        = MainMenuEntry_Start;
                 g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.enter;
                 skipToGameStep                  = 2;
-            }
-
-            if (g_MainMenu_SelectedEntry == MainMenuEntry_Exit &&
-                (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter))
-            {
-                NmConfirm_Open(&s_ExitConfirm);
-                SD_Call(Sfx_MenuConfirm);
-                g_Controller0->clickedBtnFlags &= ~g_GameWorkPtr->config.controllerConfig.enter;
             }
 #endif
 
@@ -922,7 +681,11 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
             // Scroll game difficulty options.
             if (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickUp)
             {
+#ifdef SH_PC_PORT
+                prevGameDifficultyIdx = 3;
+#else
                 prevGameDifficultyIdx = 2;
+#endif
                 if (newGameSelectedDifficultyIdx > 0)
                 {
                     prevGameDifficultyIdx = newGameSelectedDifficultyIdx - 1;
@@ -932,7 +695,11 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
             if (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickDown)
             {
                 nextGameDifficultyIdx = 0;
+#ifdef SH_PC_PORT
+                if (newGameSelectedDifficultyIdx < 3)
+#else
                 if (newGameSelectedDifficultyIdx < 2)
+#endif
                 {
                     nextGameDifficultyIdx = newGameSelectedDifficultyIdx + 1;
                 }
@@ -951,11 +718,65 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
              * cannot override NORMAL on the frame the confirm is synthesised. */
             if (skipToGameStep == 2)
             {
-                /* A hosted New Game starts on the host's choice (Hard unless
-                 * changed); guests take theirs from the host's game. */
-                newGameSelectedDifficultyIdx    = g_PcCoopGame ? Pc_CoopMenu_NewGameDifficulty() : 1;
+                newGameSelectedDifficultyIdx    = 1;
                 g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.enter;
                 skipToGameStep                  = 3;
+            }
+#endif
+#ifdef SH_PC_PORT
+            static int s_nmConfirmOpen   = 0;
+            static int s_nmConfirmChoice = 1; /* 0 = YES, 1 = NO */
+
+            if (s_nmConfirmOpen)
+            {
+                if (g_Controller0->pulsedBtnFlags & (ControllerFlag_LStickLeft | ControllerFlag_LStickRight))
+                {
+                    s_nmConfirmChoice = !s_nmConfirmChoice;
+                    SD_Call(Sfx_MenuMove);
+                }
+                if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.cancel)
+                {
+                    s_nmConfirmOpen = 0;
+                    SD_Call(Sfx_MenuCancel);
+                }
+                else if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter)
+                {
+                    if (s_nmConfirmChoice == 0)
+                    {
+                        s_nmConfirmOpen = 0;
+                        /* Fall through to start Nightmare */
+                    }
+                    else
+                    {
+                        s_nmConfirmOpen = 0;
+                        SD_Call(Sfx_MenuCancel);
+                        break;
+                    }
+                }
+                else
+                {
+                    Gfx_StringSetColor(StringColorId_Red);
+                    Gfx_StringSetPosition(16, 115);
+                    Gfx_StringDraw("Nightmare_is_a_custom_mode_by_Miau.", 48);
+                    Gfx_StringSetColor(StringColorId_White);
+                    Gfx_StringSetPosition(32, 135);
+                    Gfx_StringDraw("Difficulty_cannot_be_changed.", 48);
+                    Gfx_StringSetColor(s_nmConfirmChoice == 0 ? StringColorId_Gold : StringColorId_White);
+                    Gfx_StringSetPosition(100, 158);
+                    Gfx_StringDraw(s_nmConfirmChoice == 0 ? ">_YES" : "__YES", 10);
+                    Gfx_StringSetColor(s_nmConfirmChoice == 1 ? StringColorId_Gold : StringColorId_White);
+                    Gfx_StringSetPosition(168, 158);
+                    Gfx_StringDraw(s_nmConfirmChoice == 1 ? ">_NO" : "__NO", 10);
+                    break;
+                }
+            }
+            else if ((g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter) &&
+                     newGameSelectedDifficultyIdx == 3 && skipToGameStep != 3)
+            {
+                s_nmConfirmOpen   = 1;
+                s_nmConfirmChoice = 1;
+                SD_Call(Sfx_MenuConfirm);
+                break;
             }
 #endif
             if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter)
@@ -965,15 +786,22 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                 {
                     int mapId = MapRegistry_FindByName(g_PcConfig.mapName);
                     if (mapId < 0) mapId = 0;
-                    /* A room's New Game is the story's first map. The Map option
-                     * is a single-player test setting that saves as it is browsed;
-                     * left on another map it sent a hosted game there, and one
-                     * with no stage of its own (map1_s04) put the host in a void
-                     * reading NO STAGE. */
-                    if (g_PcCoopGame) mapId = 0;
                     /* A co-op guest starts in the host's map, not the config map. */
                     if (coopGuestMap >= 0) { mapId = coopGuestMap; coopGuestMap = -1; }
-                    GameBoot_SavegameInitialize(mapId, newGameSelectedDifficultyIdx - 1);
+                    if (newGameSelectedDifficultyIdx == 3)
+                    {
+                        g_PcConfig.nightmareMode = 1;
+                        PcConfig_SaveKeyValue("nightmare_mode", "1");
+                        GameBoot_SavegameInitialize(mapId, 0); /* Normal base + Nightmare 2x */
+                    }
+                    else
+                    {
+                        if (skipToGameStep != 3)
+                        {
+                            g_PcConfig.nightmareMode = 0;
+                        }
+                        GameBoot_SavegameInitialize(mapId, newGameSelectedDifficultyIdx - 1);
+                    }
 
                     /* Randomizer: start the run here, after the savegame wipe and
                      * before GameBoot_MapLoad, so its per-map hook sees a live run
@@ -1121,50 +949,22 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
     }
 
 #ifdef SH_PC_PORT
-    /* The mouse and touch are the player too, and the pad bits above never see
-     * them: someone pointing at the menu was not idle, yet the demo started. */
-    if (Pc_MouseCursor_PointerActive())
-    {
-        g_SysWork.counters_1C[1] = 0;
-    }
-#endif
-
-#ifdef SH_PC_PORT
     /* Hold the idle timer at zero while the achievements screen is up. Scrolling
      * a list is not idling, and at 1740 this loads STREAM.BIN and cuts to the
      * intro movie. */
-    if (g_MainMenuState == MenuState_Achievements || s_ExitConfirm.open || Pc_QolUpdate_IsOpen() ||
-        Pc_QolMods_IsOpen())
+    if (g_MainMenuState == MenuState_Achievements)
     {
         g_SysWork.counters_1C[1] = 0;
     }
     /* Same for the multiplayer front end and a room being waited in: the
      * timer would cut to the intro movie under a lobby (and a guest pulled
      * off the menu misses the host's start). The title music plays on. */
-    /* Typing a chat line is not idling either. */
     {
         extern int ShSession_Active(void);
-        extern int ShNetChat_IsOpen(void);
-        if (Pc_CoopMenu_IsOpen() || ShSession_Active() || ShNetChat_IsOpen())
+        if (Pc_CoopMenu_IsOpen() || ShSession_Active())
         {
             g_SysWork.counters_1C[1] = 0;
         }
-    }
-    /* Online players sit on the title to chat and wait for each other: the
-     * attract movie and demo take twice as long to start. Half of whatever
-     * the idle timer gained since the last frame is taken back. */
-    {
-        static s32 s_idlePrev;
-        static s32 s_idleOdd;
-        s32        now = g_SysWork.counters_1C[1];
-        if (now > s_idlePrev)
-        {
-            s32 gained = (now - s_idlePrev) + s_idleOdd;
-            s_idleOdd  = gained & 1;
-            now        = s_idlePrev + (gained >> 1);
-            g_SysWork.counters_1C[1] = now;
-        }
-        s_idlePrev = now;
     }
 #endif
 
@@ -1216,11 +1016,6 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
         }
         /* The co-op front end takes the screen the same way (black
          * background, the game's font, the inventory's blue frame). */
-        if (Pc_CharaSelect_IsOpen())
-        {
-            Pc_CharaSelect_Draw();
-            return;
-        }
         if (Pc_CoopMenu_IsOpen())
         {
             Pc_CoopScreen_Draw();
@@ -1237,13 +1032,6 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
         if (g_MainMenuState < 3)
 #endif
         {
-#ifdef SH_PC_PORT
-            if (s_ExitConfirm.open)
-            {
-                MainMenu_ExitConfirmDraw();
-            }
-            else
-#endif
             MainMenu_MainTextDraw();
 #ifdef SH_PC_PORT
             Pc_MouseCursor_Show();
@@ -1349,20 +1137,7 @@ static void MainMenu_MainTextDraw(void) // 0x8003B568
                                    ? STR_OFFSETS_X[id]
                                    : ((Pc_LangMenuTextWidth(tr) +
                                        Pc_LangMenuTextWidth(Pc_LangMenuText("["))) >> 1);
-            s32         posX = COLUMN_POS_X - offX;
-
-            /* Both Arabic patches' offset tables pair with their own column
-             * origins (the PAL one drew its rows left of centre, the USA one a
-             * few pixels right of the port's own rows), so every row is centred
-             * from its measured width. The USA drawer walks leftward from the
-             * start through the leading marker, then the label. */
-            if (Pc_ArRtl())
-            {
-                posX = COLUMN_POS_X + (Pc_LangMenuTextWidth(tr) >> 1) +
-                       ((id == g_MainMenu_SelectedEntry) ? Pc_LangMenuTextWidth(Pc_LangMenuText("["))
-                                                          : FONT_12X16_SPACE_SIZE);
-            }
-            Gfx_StringSetPosition(posX, rowY + (slot * MAINMENU_ROW_PITCH));
+            Gfx_StringSetPosition(COLUMN_POS_X - offX, rowY + (slot * MAINMENU_ROW_PITCH));
         }
         Gfx_StringSetColor(StringColorId_White);
 
@@ -1426,6 +1201,20 @@ static void MainMenu_MainTextDraw(void) // 0x8003B568
 
 static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
 {
+#ifdef SH_PC_PORT
+    #define DIFFICULTY_MENU_SELECTION_COUNT 4
+    #define COLUMN_POS_X                    158
+    #define COLUMN_POS_Y                    194
+    #define STR_OFFSET_Y                    20
+
+    static const char* DIFFICULTY_MENU_ENTRY_STRINGS[] = {
+        "EASY",
+        "NORMAL",
+        "HARD",
+        "NIGHTMARE"
+    };
+    static const u8 STR_OFFSETS_X[] = { 28, 43, 30, 56 };
+#else
     #define DIFFICULTY_MENU_SELECTION_COUNT 3
     #define COLUMN_POS_X                    158
     #define COLUMN_POS_Y                    204
@@ -1437,7 +1226,6 @@ static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
         "HARD"
     };
     static const u8 STR_OFFSETS_X[] = { 28, 43, 30 };
-#ifdef SH_PC_PORT
 #endif
 
     s32 i;
@@ -1452,20 +1240,12 @@ static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
                                    ? STR_OFFSETS_X[i]
                                    : ((Pc_LangMenuTextWidth(tr) +
                                        Pc_LangMenuTextWidth(Pc_LangMenuText("["))) >> 1);
-            s32         posX = COLUMN_POS_X - offX;
-
-            /* As MainMenu_MainTextDraw: measured, from the right on the USA disc. */
-            if (Pc_ArRtl())
-            {
-                posX = COLUMN_POS_X + (Pc_LangMenuTextWidth(tr) >> 1) +
-                       ((i == idx) ? Pc_LangMenuTextWidth(Pc_LangMenuText("[")) : FONT_12X16_SPACE_SIZE);
-            }
-            Gfx_StringSetPosition(posX, COLUMN_POS_Y + (i * STR_OFFSET_Y));
+            Gfx_StringSetPosition(COLUMN_POS_X - offX, COLUMN_POS_Y + (i * STR_OFFSET_Y));
         }
 #else
         Gfx_StringSetPosition(COLUMN_POS_X - STR_OFFSETS_X[i], COLUMN_POS_Y + (i * STR_OFFSET_Y));
 #endif
-        Gfx_StringSetColor(StringColorId_White);
+        Gfx_StringSetColor((i == 3) ? StringColorId_Red : StringColorId_White);
 
         if (i == idx)
         {

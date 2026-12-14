@@ -1077,8 +1077,18 @@ void Game_NpcUpdate(void) // 0x80038354
                 }
 
                 var_a2_2 = CLAMP(var_v1_3, 0, 0xFF);
-
+#ifdef SH_PC_PORT
+                {
+                    extern void PcNightmare_ModifyRadioAttributes(s32* volume, s32* pitch);
+                    s32 nmVol = var_a2_2;
+                    s32 nmPitch = 0;
+                    PcNightmare_ModifyRadioAttributes(&nmVol, &nmPitch);
+                    var_a2_2 = CLAMP(nmVol, 0, 0xFF);
+                    Sd_SfxAttributesUpdate(Sfx_RadioInterferenceLoop + l, temp_s0_4, var_a2_2, nmPitch);
+                }
+#else
                 Sd_SfxAttributesUpdate(Sfx_RadioInterferenceLoop + l, temp_s0_4, var_a2_2, 0);
+#endif
             }
             else
             {

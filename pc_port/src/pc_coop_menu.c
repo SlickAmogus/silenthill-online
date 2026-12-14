@@ -716,6 +716,8 @@ static int Coop_SetupRow(int i)
 int Pc_CoopMenu_NewGameDifficulty(void)
 {
     const int d = g_PcConfig.onlineDifficulty;
+    if (d == 3) { g_PcConfig.nightmareMode = 1; return 1; }
+    g_PcConfig.nightmareMode = 0;
     return (d < 0) ? 0 : (d > 2 ? 2 : d);
 }
 
@@ -732,6 +734,17 @@ static void Coop_RequestStart(void)
     }
     if (s_loadIdx >= 0 && s_loadIdx < s_saveCount)
     {
+        int isNmSave = (strncmp(s_saves[s_loadIdx].name, "[N] ", 4) == 0);
+        if (isNmSave && !g_PcConfig.nightmareMode)
+        {
+            snprintf(s_msg, sizeof(s_msg), "Nightmare save: select Nightmare difficulty");
+            return;
+        }
+        if (!isNmSave && g_PcConfig.nightmareMode)
+        {
+            snprintf(s_msg, sizeof(s_msg), "Normal save: start New Game or disable Nightmare");
+            return;
+        }
         s_startReq = 2;
         snprintf(s_startSave, sizeof(s_startSave), "%s", s_saves[s_loadIdx].key);
     }
@@ -1478,7 +1491,10 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         else if (i == 4)
         {
             static const char* const dn[3] = { "Easy", "Normal", "Hard" };
-            snprintf(out, cap, "Difficulty:  %s", dn[Pc_CoopMenu_NewGameDifficulty()]);
+            if (g_PcConfig.nightmareMode)
+                snprintf(out, cap, "Difficulty:  Nightmare");
+            else
+                snprintf(out, cap, "Difficulty:  %s", dn[Pc_CoopMenu_NewGameDifficulty()]);
         }
         else if (i == 5) snprintf(out, cap, "Enemy Damage:  %d.%02dx", g_PcConfig.onlineEnemyDamagePct / 100, g_PcConfig.onlineEnemyDamagePct % 100);
         else if (i == 6) snprintf(out, cap, "Enemy Health:  %d.%02dx", g_PcConfig.onlineEnemyHealthPct / 100, g_PcConfig.onlineEnemyHealthPct % 100);
@@ -2028,7 +2044,7 @@ static void Coop_Confirm(void)
         else if (r == 1) { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
         else if (r == 2) { s_setPublic = !s_setPublic; }
         else if (r == 3) { s_setLiving = !s_setLiving; }
-        else if (r == 4) { Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", 1); }
+        else if (r == 4) { Coop_StepChoice(&g_PcConfig.onlineDifficulty, 4, "online_difficulty", 1); g_PcConfig.nightmareMode = (g_PcConfig.onlineDifficulty == 3); PcConfig_SaveKeyValue("nightmare_mode", g_PcConfig.nightmareMode ? "1" : "0"); }
         else if (r == 5) { Coop_StepScale(&g_PcConfig.onlineEnemyDamagePct, "online_enemy_damage", 1); }
         else if (r == 6) { Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", 1); }
         else if (r == 7) { Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", 1); }
@@ -2415,7 +2431,7 @@ static int Coop_Adjust(int dir)
         case 1: s_setMaxPlayers += dir; if (s_setMaxPlayers > 4) s_setMaxPlayers = 2; if (s_setMaxPlayers < 2) s_setMaxPlayers = 4; return 1;
         case 2: s_setPublic = !s_setPublic; return 1;
         case 3: s_setLiving = !s_setLiving; return 1;
-        case 4: Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", dir); return 1;
+        case 4: Coop_StepChoice(&g_PcConfig.onlineDifficulty, 4, "online_difficulty", dir); g_PcConfig.nightmareMode = (g_PcConfig.onlineDifficulty == 3); PcConfig_SaveKeyValue("nightmare_mode", g_PcConfig.nightmareMode ? "1" : "0"); return 1;
         case 5: Coop_StepScale(&g_PcConfig.onlineEnemyDamagePct, "online_enemy_damage", dir); return 1;
         case 6: Coop_StepScale(&g_PcConfig.onlineEnemyHealthPct, "online_enemy_health", dir); return 1;
         case 7: Coop_StepChoice(&g_PcConfig.onlineSyncConsumables, 3, "online_sync_consumables", dir); return 1;

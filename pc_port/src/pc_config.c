@@ -92,6 +92,15 @@ s_PcConfig g_PcConfig = {
     .onlineEnemyHealthPct = 150,
     .onlineGuestConsole = 0,
     .onlineCoopLiving   = 0,
+    .nightmareMode      = 0,
+    .nightmareDamageMult = 2.0f,
+    .nightmareCritChance = 5,
+    .nightmareStalkerSpeed = 1.8f,
+    .nightmareShadowStalkers = 1,
+    .nightmareOtherworld = 1,
+    .nightmareHideHealth = 1,
+    .nightmareLowHealthFx = 1,
+    .nightmareRadioDistort = 1,
     .onlineHealthBars   = 2,
     .onlinePvpDamage  = 0.15f,
     .onlineRespawnSeconds = 7.0f,
@@ -1129,6 +1138,10 @@ void PcConfig_Load(const char* path)
         else if (strcmp(key, "online_coop_living_world") == 0)
         {
             g_PcConfig.onlineCoopLiving = (atoi(value) != 0);
+        }
+        else if (strcmp(key, "nightmare_mode") == 0)
+        {
+            g_PcConfig.nightmareMode = (atoi(value) != 0);
         }
         else if (strcmp(key, "online_health_bars") == 0)
         {
