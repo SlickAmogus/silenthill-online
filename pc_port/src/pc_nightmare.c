@@ -63,6 +63,9 @@ int PcNightmare_IsCustomDifficulty(void)
 void PcNightmare_Init(void)
 {
     if (!g_PcConfig.nightmareMode) return;
+
+    g_PcConfig.onlineEnemyDamagePct = 100;
+    g_PcConfig.onlineEnemyHealthPct = 100;
     s_nmLastMapIdx = -1;
     PcNightmare_ApplyShadowStalkers();
 }
@@ -71,6 +74,9 @@ void PcNightmare_OnMapLoad(s32 mapIdx)
 {
     (void)mapIdx;
     if (!g_PcConfig.nightmareMode) return;
+
+    g_PcConfig.onlineEnemyDamagePct = 100;
+    g_PcConfig.onlineEnemyHealthPct = 100;
 
     PcNightmare_ApplyShadowStalkers();
     if (g_PcConfig.nightmareOtherworld && g_pMapOverlayHeader != NULL)
@@ -121,6 +127,9 @@ void PcNightmare_OnUpdate(void)
     }
     if (!g_PcConfig.nightmareMode) return;
 
+    g_PcConfig.onlineEnemyDamagePct = 100;
+    g_PcConfig.onlineEnemyHealthPct = 100;
+
     s_nmDamageHandled = 0;
     PcNightmare_ApplyShadowStalkers();
 
@@ -133,6 +142,7 @@ void PcNightmare_OnUpdate(void)
              g_pMapOverlayHeader->field_16 != 2 ||
              g_pMapOverlayHeader->field_17 != 6))
         {
+            extern void Gfx_MapEffectsAssign(s_MapOverlayHdr* mapHdr);
             extern void Game_TurnFlashlightOn(void);
             s_nmLastMapIdx = g_SavegamePtr->mapIdx;
             g_pMapOverlayHeader->field_16 = 2;
@@ -140,7 +150,21 @@ void PcNightmare_OnUpdate(void)
 
             if (g_SavegamePtr->mapIdx != 0)
             {
+                Gfx_MapEffectsAssign(g_pMapOverlayHeader);
+                if (g_pMapOverlayHeader->enviromentSet != NULL)
+                {
+                    g_pMapOverlayHeader->enviromentSet(6, 127);
+                }
                 Game_TurnFlashlightOn();
+            }
+        }
+        else if (g_PcConfig.nightmareOtherworld && g_SavegamePtr->mapIdx != 0 &&
+                 g_pMapOverlayHeader->enviromentSet != NULL)
+        {
+            static int s_nmWeatherTick = 0;
+            if ((++s_nmWeatherTick % 60) == 0)
+            {
+                g_pMapOverlayHeader->enviromentSet(6, 127);
             }
         }
 
