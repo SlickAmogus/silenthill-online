@@ -861,6 +861,11 @@ static int    s_hintResetMode = -1;
 static int    s_qoConfirmReset;
 static GLuint s_texLabel[QO_MAX_ROWS];
 static int    s_labelW[QO_MAX_ROWS], s_labelH[QO_MAX_ROWS];
+/* The row each cached label was baked for. Labels are cached by row index, and
+ * a page whose row set changed without s_viewRowsDirty being raised (a Simple /
+ * Advanced switch with the same fog rows, among others) drew the old page's
+ * names on the new rows; a label whose row changed is now re-baked. */
+static QoRowDef s_labelFor[QO_MAX_ROWS];
 static GLuint s_texValue[QO_MAX_ROWS];
 static int    s_valueW[QO_MAX_ROWS], s_valueH[QO_MAX_ROWS];
 static char   s_valueText[QO_MAX_ROWS][48];
@@ -2941,8 +2946,16 @@ void Pc_QuickOptions_Draw(void)
             }
         }
 
+        if (s_texLabel[i] &&
+            (s_labelFor[i].kind != r->kind || s_labelFor[i].key != r->key || s_labelFor[i].extra != r->extra ||
+             s_labelFor[i].label != r->label || s_labelFor[i].cpage != r->cpage))
+        {
+            qo_retire(s_texLabel[i]);
+            s_texLabel[i] = 0;
+        }
         if (!s_texLabel[i])
         {
+            s_labelFor[i] = *r;
             qo_row_name(r, txt, (int)sizeof(txt));
             s_texLabel[i] = qo_bake(txt, (float)px, &s_labelW[i], &s_labelH[i]);
         }
