@@ -225,6 +225,11 @@ extern int   g_PsxUsePgxp;
 extern int   Pc_PlayerOutdoors(void);
 
 #define VOLFOG_NIGHT_SCALE 0.1f
+/* Lying on the game's fog (a street with World Visibility off), the two add up:
+ * at the full intensity the street went far thicker than the original fog.
+ * A quarter of it there reads as the original fog with a light haze on top
+ * (map0_s00, fog strength 1.0); standing in for that fog it stays at full. */
+#define VOLFOG_ON_GAME_FOG_SCALE 0.25f
 
 /* The game's own answer, from the room's lighting presets before the
  * daytime_flashlight option touches them: a fog colour test called rooms
@@ -252,6 +257,8 @@ void Pc_VolFog_FrameUpdate(void)
         g_PsyX_VolFogDensity  = dark ? g_PcConfig.volFogNightDensity * VOLFOG_NIGHT_SCALE : g_PcConfig.volFogDensity;
         g_PsyX_VolFogTakeover = g_PsyX_VolFog && !dark && (g_PcConfig.worldVisibility || !Pc_PlayerOutdoors()) &&
                                 PsyX_VolFog_Supported() && g_PsxUsePgxp;
+        if (!dark && !g_PsyX_VolFogTakeover)
+            g_PsyX_VolFogDensity *= VOLFOG_ON_GAME_FOG_SCALE;
     }
     if (!g_PsyX_VolFog || !PsyX_VolFog_Supported() || g_GameWork.gameState != GameState_InGame ||
         !g_PcWorldDrawnThisFrame || !VolFog_ViewToWorld(m))
