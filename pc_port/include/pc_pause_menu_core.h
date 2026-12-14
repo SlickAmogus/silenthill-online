@@ -9,7 +9,7 @@
  * activating one returns PM_ACT_BLOCKED so the glue can say why. */
 
 typedef enum { PM_ROW_CONTINUE, PM_ROW_QUICK_MENU, PM_ROW_SAVE, PM_ROW_LOAD, PM_ROW_OPTION, PM_ROW_EXIT, PM_ROW_COUNT } PmRow;
-typedef enum { PM_BLOCK_NONE, PM_BLOCK_RANDO, PM_BLOCK_BOSS } PmBlock;
+typedef enum { PM_BLOCK_NONE, PM_BLOCK_RANDO, PM_BLOCK_BOSS, PM_BLOCK_INTRO } PmBlock;
 typedef enum { PM_ACT_NONE, PM_ACT_MOVED, PM_ACT_RESUME, PM_ACT_QUICK_MENU, PM_ACT_SAVE, PM_ACT_LOAD,
                PM_ACT_OPTION, PM_ACT_EXIT_ASK, PM_ACT_EXIT_NO, PM_ACT_EXIT_YES,
                PM_ACT_BLOCKED } PmAction;
