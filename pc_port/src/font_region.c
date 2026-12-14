@@ -1588,6 +1588,24 @@ int Font_IsTextGlyphPrim(int tpage, int clut)
            !(s_RussianLayoutActive && Font_RuHiresImage(NULL, NULL) != NULL);
 }
 
+/* g_PsyX_TextPrimTest: the game's own text, which the renderer keeps out of
+ * the post-process looks. The 12x16 font samples palette column 304 from row
+ * 496 up (0x7FD3, the map messages from 506); the blood particles share
+ * column 304 but at rows 0-15. The debug font is 0x7FD2, the PAL grid and the
+ * kanji atlas have their own palettes. */
+int Font_IsTextPrim(int tpage, int clut)
+{
+    extern int Pc_KanjiClutId(void);
+    const int  c  = clut & 0xFFFF;
+    const int  cx = (c & 0x3F) << 4;
+    const int  cy = (c >> 6) & 0x1FF;
+
+    (void)tpage;
+    if ((cx == 304 || cx == 288) && cy >= 496)
+        return 1;
+    return c == ((GRID_CLUT_Y << 6) | (GRID_CLUT_X >> 4)) || c == Pc_KanjiClutId();
+}
+
 /* TrueType faces drawn into the 21x6 grid a hi-res font pack uses, so everything
  * downstream treats the result as that image. The look is the atlas's own, laid
  * over the face's outlines: capitals twelve rows tall on the same baseline, the

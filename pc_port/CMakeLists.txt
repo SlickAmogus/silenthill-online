@@ -428,7 +428,7 @@ add_custom_command(TARGET SilentHillPC POST_BUILD
 # built from the tag in an Ubuntu 22.04 container (the Linux CI's glibc).
 if(WIN32)
     set(SH_LIBRASHADER_DIR "${CMAKE_SOURCE_DIR}/librashader/windows")
-elseif(APPLE)
+elseif(APPLE AND NOT IOS)
     set(SH_LIBRASHADER_DIR "${CMAKE_SOURCE_DIR}/librashader/macos")
 elseif(UNIX AND NOT ANDROID AND NOT EMSCRIPTEN)
     set(SH_LIBRASHADER_DIR "${CMAKE_SOURCE_DIR}/librashader/linux")
