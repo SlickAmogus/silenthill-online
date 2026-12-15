@@ -33,6 +33,11 @@ void Options_BrightnessMenu_LinesDraw(s32 arg0) // 0x8003E5E8
         line->y1 = (g_GameWork.gsScreenHeight / 2) - 45;
 
         color = (arg0 * 8) + 4;
+#ifdef SH_PC_PORT
+        /* 15-bit on the console: the +4 is dropped, so at level 0 the lines are
+         * black and vanish (issue #241). */
+        color &= 0xF8;
+#endif
 
         line->b1 = color;
         line->g1 = color;
