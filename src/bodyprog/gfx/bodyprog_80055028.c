@@ -858,13 +858,6 @@ void Gfx_2dEffectsDraw(void) // 0x800550D0
         GsOUT_PACKET_P += sizeof(POLY_G4) + sizeof(DR_MODE);
 
         color0           = (g_WorldEnvWork.screenBrightness + (g_WorldEnvWork.screenBrightness << 8)) + (g_WorldEnvWork.screenBrightness << 16);
-#ifdef SH_PC_PORT
-        /* The console writes this colour into its 15-bit framebuffer, which drops the
-         * low 3 bits: the +4 in brightness*8+4 never shows, so level 0 adds nothing
-         * and each level is exactly one 5-bit step. The port draws it at 8 bits and
-         * every level came out half a step brighter (issue #241). */
-        color0 &= 0xF8F8F8;
-#endif
         *(s32*)&poly->r3 = color0;
         *(s32*)&poly->r2 = color0;
         *(s32*)&poly->r1 = color0;
