@@ -404,9 +404,6 @@ void func_800D1604(void) // 0x800D1604
         {
             j    = i & 0x1;
             temp = Q12_MULT_PRECISE(temp_v1, temp_v0);
-#ifdef SH_PC_PORT
-            temp &= 0xF8; /* the console's 15-bit framebuffer drops the low bits (issue #241) */
-#endif
 
             setRGBC0(ptr->field_14, temp, temp, temp, PRIM_RECT | RECT_BLEND);
             setXY0Fast(ptr->field_14, (j << 8) - (SCREEN_WIDTH / 2), -(FRAMEBUFFER_HEIGHT_PROGRESSIVE / 2));
