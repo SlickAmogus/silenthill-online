@@ -1511,6 +1511,9 @@ void func_800D2364(void) // 0x800D2364
 
     ptr->field_68 = g_ActiveBufferIdx;
     temp          = Q12_MULT_PRECISE((g_GameWork.config.brightness * 8) + 4, Screen_FadeInProgressGet());
+#ifdef SH_PC_PORT
+    temp &= 0xF8; /* the console's 15-bit framebuffer drops the low bits (issue #241) */
+#endif
 
     ptr->field_4 = GsOUT_PACKET_P;
 
