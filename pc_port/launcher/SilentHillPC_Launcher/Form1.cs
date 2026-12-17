@@ -1768,12 +1768,15 @@ public partial class Form1 : Form
          * leaving it alone keeps it from overriding these two on the next boot. */
         if (comboFiltering.SelectedIndex >= 0)
             config.Set("texture_filter", comboFiltering.SelectedIndex.ToString());
-        /* The choice, not what the list shows: under Native (PSX) the list
-         * shrinks to Native, and moving back to a resolution should find the
-         * choice still there. Off leaves dither_resolution for the next On. */
-        config.Set("dithering", _ditherWanted == DitherOff ? "0" : "1");
-        if (_ditherWanted != DitherOff)
-            config.Set("dither_resolution", _ditherWanted.ToString());
+        /* The choice, so a height past the view's size survives a later
+         * resolution change. Native (PSX) on screen is saved as Native: under
+         * the Native (PSX) resolution the list falls back to it, and the game
+         * would otherwise show the remembered height as the view's own size. */
+        var ditherShown = comboDithering.SelectedItem as DitherChoice;
+        int ditherSave = (ditherShown != null && ditherShown.Value == 0) ? 0 : _ditherWanted;
+        config.Set("dithering", ditherSave == DitherOff ? "0" : "1");
+        if (ditherSave != DitherOff)
+            config.Set("dither_resolution", ditherSave.ToString());
         if (comboScaling.SelectedIndex >= 0)
             config.Set("scaling", comboScaling.SelectedIndex.ToString());
         config.Set("menu_filter", checkBox1.Checked ? "1" : "0");
