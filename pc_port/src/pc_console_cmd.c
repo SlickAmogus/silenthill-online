@@ -571,6 +571,7 @@ static const char* const HELP_LINES[] = {
     " spawn list     list monsters loaded in this map",
     " spawn <name>   spawn a monster in front of Harry",
     " noclip         walk through walls (floor stays on)",
+    " facecycle [0|1] faces step through every mouth shape, 0.6 s each",
     " infammo [0|1]  fire without spending ammo (no reloads)",
     " notarget [0|1]  enemies ignore Harry",
     " freecam [0|1]  free camera (mouse look, WASD, Space/C)",
@@ -2103,6 +2104,10 @@ void Pc_ConsoleExec(const char* line)
         extern int g_dbg_texturelessMode;
         g_dbg_texturelessMode = (arg[0] == '1') ? 1 : (arg[0] == '0') ? 0 : !g_dbg_texturelessMode;
         cprintf("textures %s", g_dbg_texturelessMode ? "OFF" : "ON");
+    } else if (strcmp(cmd, "FACECYCLE") == 0) {
+        extern int g_PcFaceCycle;
+        g_PcFaceCycle = (arg[0] == '1') ? 1 : (arg[0] == '0') ? 0 : !g_PcFaceCycle;
+        cprintf("facecycle %s (A B C D E F G H, then rest)", g_PcFaceCycle ? "ON" : "OFF");
     } else if (strcmp(cmd, "NOCLIP") == 0) {
         g_DebugNoWallCollision = !g_DebugNoWallCollision;
         cprintf("noclip %s", g_DebugNoWallCollision ? "ON" : "OFF");

@@ -1859,6 +1859,10 @@ else if (strcmp(key, "enable_plugins") == 0)
         {
             g_PcConfig.charaPerPixelLight = (atoi(value) != 0);
         }
+        else if (strcmp(key, "light_glow") == 0)
+        {
+            g_PcConfig.lightGlow = (atoi(value) != 0);
+        }
         else if (strcmp(key, "chara_face_anim2") == 0)
         {
             g_PcConfig.charaFaceAnim = (atoi(value) != 0);
@@ -2436,6 +2440,18 @@ else if (strcmp(key, "enable_plugins") == 0)
             }
         }
 
+        /* v12: Character Face Animation on above Low Spec, as the presets now
+         * set it. It was off for everyone while it was a work in progress. */
+        if (g_PcConfig.configVersion < 12 && !g_PcConfig.charaFaceAnim)
+        {
+            const int p = PcConfig_SimplePresetDetect();
+            if (p != PC_SIMPLE_ORIGINAL && p != PC_SIMPLE_LOW)
+            {
+                g_PcConfig.charaFaceAnim = 1;
+                PcConfig_SaveKeyValue("chara_face_anim2", "1");
+            }
+        }
+
         /* v8 (builds with no launcher): a config that has never been through
          * this block is a new player's; they start on a preset. */
         if (PC_SIMPLE_IN_GAME_ONLY && g_PcConfig.configVersion == 0)
@@ -2655,9 +2671,9 @@ void PcConfig_SimplePresetApply(int p)
 {
     const s_PcConfig* d = &s_PcConfigDefaults;
     SimplePreset      v;
-    const char*       keys[36];
-    const char*       vals[36];
-    char              buf[36][16];
+    const char*       keys[40];
+    const char*       vals[40];
+    char              buf[40][16];
     int               n = 0;
     float             scale;
 
@@ -2715,6 +2731,8 @@ void PcConfig_SimplePresetApply(int p)
      * of the world that were in the picture (detail models, building faces in
      * the opening's cutscenes). */
     g_PcConfig.disableCulling     = (p > PC_SIMPLE_LOW);
+    /* Faces that blink and talk above Low Spec; the player may turn them off. */
+    g_PcConfig.charaFaceAnim      = (p > PC_SIMPLE_LOW);
     g_PcConfig.preloadChunks      = v.preload;
     g_PcConfig.fogStrength        = v.fog;
     g_PcConfig.wholeMapExteriors  = v.town ? 1 : d->wholeMapExteriors;
@@ -2775,6 +2793,7 @@ void PcConfig_SimplePresetApply(int p)
         PRESET_KEY("rt_ao_samples",      g_PcConfig.rtAoSamples);
     }
     PRESET_KEY("disable_culling",      g_PcConfig.disableCulling);
+    PRESET_KEY("chara_face_anim2",     g_PcConfig.charaFaceAnim);
     PRESET_KEY("preload_chunks",       g_PcConfig.preloadChunks);
     PRESET_KEY("whole_map_exteriors",  g_PcConfig.wholeMapExteriors);
     PRESET_KEY("per_pixel_lighting",   g_PcConfig.perPixelLighting);
