@@ -92,6 +92,7 @@ public partial class Form1 : Form
         InitializeComponent();
         this.Icon = SilentHillPC_Launcher.Properties.Resources.launchericon;
         comboPillarbox.SelectedIndexChanged += (s, e) => RefreshDitherChoices();
+        comboRayTracing.SelectedIndexChanged += comboRayTracing_SelectedIndexChanged;
         comboDithering.SelectedIndexChanged += (s, e) =>
         {
             var c = comboDithering.SelectedItem as DitherChoice;
@@ -103,11 +104,9 @@ public partial class Form1 : Form
         SetupTooltips();
         SetupLanguageButton();
         SimpleInit();
-        trackFog.ValueChanged += (s, e) => UpdateFogValueLabel();
-        // On release, not while dragging, and never from LoadConfig setting
-        // the slider.
-        trackFog.MouseUp += (s, e) => AskPgxpForDistantWorld();
-        trackFog.KeyUp   += (s, e) => AskPgxpForDistantWorld();
+        // From the player's own change only, never from LoadConfig.
+        comboFog.SelectedIndexChanged += comboFog_SelectedIndexChanged;
+        chkWorldVis.CheckedChanged    += chkWorldVis_CheckedChanged;
         this.Shown += (s, e) =>
         {
             CleanupOldFiles();
@@ -462,7 +461,7 @@ public partial class Form1 : Form
         // "はい"/"いいえ" and "Nein" are wider than "Yes"/"No", and each of these
         // sits at the end of its row with free space to the right.
         foreach (var r in new[] { radioVsyncYes, radioVsyncNo, radioDecalsYes, radioDecalsNo, radioPreloadYes, radioPreloadNo,
-                                  pgxpYes, pgxpNo, loggingYes, loggingNo, consoleYes, consoleNo })
+                                  pgxpYes, pgxpNo, loggingYes, loggingNo })
             r.AutoSize = true;
 
         Loc.LocalizeItems(comboGameLang);
@@ -478,6 +477,12 @@ public partial class Form1 : Form
         Loc.LocalizeItems(comboFlash);
         Loc.LocalizeItems(comboLineGap);
         Loc.LocalizeItems(comboAudioOut);
+        _rtLoading = true;
+        Loc.LocalizeItems(comboRayTracing);
+        _fogLoading = true;
+        Loc.LocalizeItems(comboFog);
+        _fogLoading = false;
+        _rtLoading = false;
         Loc.LocalizeItems(comboRender);
         Loc.LocalizeItems(comboMinimap);
         Loc.LocalizeItems(comboDisc);
@@ -1084,12 +1089,13 @@ public partial class Form1 : Form
         Set(loggingYes,    loggingTip);
         Set(loggingNo,     loggingTip);
 
-        const string consoleTip =
-            "Open a separate console window with live debug output.\n" +
-            "Optional: with debug controls on, hold ~ in-game for the built-in console.";
-        Set(consoleLabel,  consoleTip);
-        Set(consoleYes,    consoleTip);
-        Set(consoleNo,     consoleTip);
+        const string rtTip =
+            "Ray-traced shadows, reflections and ambient occlusion, with bounce light from High up.\n" +
+            "Each step sets the game's Ray Tracing options together; change them in game from the\n" +
+            "quick menu's Ray Tracing page. Custom: what was set in game matches none of the steps.\n" +
+            "Needs a GPU with ray tracing and the OpenGL renderer.";
+        Set(lblRayTracing,   rtTip);
+        Set(comboRayTracing, rtTip);
 
         const string aaTip =
             "MSAA: smooths jagged 3D edges; higher costs more GPU.\n" +
@@ -1119,13 +1125,22 @@ public partial class Form1 : Form
         Set(comboFlash, flashTip);
 
         const string fogTip =
-            "How far you can see through the fog. The default (1.00) is the classic game.\n" +
-            "Anything below 1.00 lets you see the world beyond the fog: the whole town is\n" +
-            "drawn out to the horizon. Below about 0.70 the fog has only a minimal effect.\n" +
-            "Also in game: F10 > Graphics.";
-        Set(lblFog, fogTip);
-        Set(trackFog, fogTip);
-        Set(lblFogValue, fogTip);
+            "Original: the game's own fog.\n" +
+            "Volumetric + Original: a volumetric haze on top of the game's fog, so the\n" +
+            "distance still fades out as in the original. Turns Vis off.\n" +
+            "Volumetric: the volumetric fog replaces the game's fog by day and the whole\n" +
+            "town is drawn behind it. Turns Vis on.\n" +
+            "Fog strength, volumetric intensity and night fog can be fine-tuned in game\n" +
+            "(F10 quick menu).";
+        Set(lblFogMode, fogTip);
+        Set(comboFog,   fogTip);
+        const string visTip =
+            "World Visibility: draw the whole town out to the horizon instead of stopping\n" +
+            "where the fog hides it, so the world beyond the fog is really there.\n" +
+            "On with Volumetric, off with Volumetric + Original.\n" +
+            "How far it reaches (Full or a set distance) can be changed in game\n" +
+            "(F10 quick menu).";
+        Set(chkWorldVis, visTip);
 
         const string lineGapTip =
             "Emulates the PlayStation's wait before each spoken line.\n" +
@@ -1456,14 +1471,9 @@ public partial class Form1 : Form
         loggingYes.Checked = config.Get("enable_debug_log", "1") == "1";
         loggingNo.Checked = !loggingYes.Checked;
 
-        // External console: Yes = external window (show_console=1). The in-game
-        // overlay is toggleable with ~, so the legacy ingame/both modes (2/3)
-        // also count as "external on" here; SaveConfig collapses to 1/0.
-        int consoleMode;
-        if (!int.TryParse(config.Get("show_console", "0"), out consoleMode) || consoleMode < 0 || consoleMode > 3)
-            consoleMode = 0;
-        consoleYes.Checked = (consoleMode == 1 || consoleMode == 3);
-        consoleNo.Checked = !consoleYes.Checked;
+        _rtLoading = true;
+        comboRayTracing.SelectedIndex = RtDetect();
+        _rtLoading = false;
 
         // PGXP — sub-pixel-precision GTE coords + perspective-correct textures.
         // WORK IN PROGRESS — defaults off until prim emit sites are migrated.
@@ -1573,16 +1583,14 @@ public partial class Form1 : Form
             comboLineGap.SelectedIndex = _lineGapLoadedIdx;
         }
 
-        // fog_strength, snapped to the slider's 0.05 steps. A value the slider
-        // cannot show (set in game above 1.20) stays in the file unless moved.
-        {
-            float fs;
-            if (!float.TryParse(config.Get("fog_strength", "1.00"), System.Globalization.NumberStyles.Float,
-                                System.Globalization.CultureInfo.InvariantCulture, out fs)) fs = 1.00f;
-            _fogLoadedStep = Math.Max(trackFog.Minimum, Math.Min(trackFog.Maximum, (int)Math.Round(fs / FogStep)));
-            trackFog.Value = _fogLoadedStep;
-            UpdateFogValueLabel();
-        }
+        // Fog and World Visibility, from what the game uses when a key is
+        // missing (vol_fog off, world_visibility on). Nothing is written back
+        // unless the player changes one, so values set in game stay.
+        _fogLoading = true;
+        chkWorldVis.Checked = config.Get("world_visibility", "1").Trim() != "0";
+        comboFog.SelectedIndex = config.Get("vol_fog", "0").Trim() == "1" ? (chkWorldVis.Checked ? FogVol : FogVolOrig) : FogOrig;
+        _fogLoading = false;
+        _fogTouched = _visTouched = false;
 
         // Audio output (speaker layout): auto = OpenAL detects the system
         // layout. With rears active the game pans SFX on the full circle and
@@ -1753,9 +1761,7 @@ public partial class Form1 : Form
         // enable debug logging
         config.Set("enable_debug_log", loggingYes.Checked ? "1" : "0");
 
-        // External console: Yes = external window (1), No = off (0). The in-game
-        // console stays togglable with ~ regardless of this setting.
-        config.Set("show_console", consoleYes.Checked ? "1" : "0");
+        RtSave();
 
         // PGXP toggle (work-in-progress)
         config.Set("use_pgxp", pgxpYes.Checked ? "1" : "0");
@@ -1812,8 +1818,10 @@ public partial class Form1 : Form
             (comboLineGap.SelectedIndex != _lineGapLoadedIdx || config.Get("cutscene_line_gap_ms", "") == ""))
             config.Set("cutscene_line_gap_ms", LineGapValues[comboLineGap.SelectedIndex].ToString());
 
-        if (trackFog.Value != _fogLoadedStep)
-            config.Set("fog_strength", (trackFog.Value * FogStep).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+        if (_fogTouched)
+            config.Set("vol_fog", comboFog.SelectedIndex == FogOrig ? "0" : "1");
+        if (_visTouched)
+            config.Set("world_visibility", chkWorldVis.Checked ? "1" : "0");
 
         // Audio output dropdown -> audio_output string id.
         if (comboAudioOut.SelectedIndex >= 0)
@@ -1862,17 +1870,43 @@ public partial class Form1 : Form
     // Dropdown index -> audio_output config id (matches the game's parser).
     private static readonly string[] AudioOutputIds = { "auto", "stereo", "quad", "51", "71", "hrtf" };
 
-    // Fog/World Visibility slider -> fog_strength. Capped at 1.20 rather than
-    // the game's 2.0: past that the town is already fully fogged out.
-    private const float FogStep = 0.05f;
-    private int _fogLoadedStep = 22;
+    /* Fog dropdown and Vis (world_visibility). The game decides whether the
+     * volumetric fog replaces its own outdoors by day from World Visibility
+     * (pc_volfog.c takeover): with the town drawn out to the horizon it does,
+     * without it the two are layered so the distance still fades. So the two
+     * controls move together: Volumetric means Vis on, Volumetric + Original
+     * means Vis off. Only with Original does Vis stand alone. */
+    private const int FogOrig = 0, FogVolOrig = 1, FogVol = 2;
+    private bool _fogLoading, _fogTouched, _visTouched;
+
+    private void comboFog_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        if (_fogLoading) return;
+        _fogTouched = true;
+        _fogLoading = true;
+        if (comboFog.SelectedIndex == FogVol && !chkWorldVis.Checked)        { chkWorldVis.Checked = true;  _visTouched = true; }
+        else if (comboFog.SelectedIndex == FogVolOrig && chkWorldVis.Checked) { chkWorldVis.Checked = false; _visTouched = true; }
+        _fogLoading = false;
+        if (chkWorldVis.Checked && comboFog.SelectedIndex == FogVol) AskPgxpForDistantWorld();
+    }
+
+    private void chkWorldVis_CheckedChanged(object sender, EventArgs e)
+    {
+        if (_fogLoading) return;
+        _visTouched = true;
+        _fogLoading = true;
+        if (comboFog.SelectedIndex == FogVol && !chkWorldVis.Checked)        { comboFog.SelectedIndex = FogVolOrig; _fogTouched = true; }
+        else if (comboFog.SelectedIndex == FogVolOrig && chkWorldVis.Checked) { comboFog.SelectedIndex = FogVol;     _fogTouched = true; }
+        _fogLoading = false;
+        if (chkWorldVis.Checked) AskPgxpForDistantWorld();
+    }
 
     // A "No" holds until the launcher is closed; "Do Not Ask Again" is saved.
     private static bool s_pgxpFogDeclined;
 
     private void AskPgxpForDistantWorld()
     {
-        if (trackFog.Value * FogStep >= 0.999f || pgxpYes.Checked || s_pgxpFogDeclined)
+        if (pgxpYes.Checked || s_pgxpFogDeclined)
             return;
         if (config.Get("launcher_warn_pgxp_fog", "1").Trim() == "0")
             return;
@@ -1895,11 +1929,6 @@ public partial class Form1 : Form
                     break;
             }
         }
-    }
-
-    private void UpdateFogValueLabel()
-    {
-        lblFogValue.Text = (trackFog.Value * FogStep).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
     }
 
     // Dialog Pause dropdown -> cutscene_line_gap_ms (CD seek before each voice
@@ -2893,9 +2922,70 @@ public partial class Form1 : Form
 
     }
 
-    private void consoleLabel_Click(object sender, EventArgs e)
-    {
+    /* Ray Tracing: the quick menu's Ray Tracing page set together. The ray
+     * counts are the game's Quality steps (pc_rt.c s_rtQuality: half size,
+     * shadow, occlusion and bounce rays), named as in game. The
+     * effects follow the RT presets, bounce light from High up. Strengths
+     * and frame blending stay the player's. Settings changed in game that
+     * match no step read as Custom, and Custom writes nothing. */
+    private const int RtCustom = 5;
+    private static readonly int[,] RtRays = { { 1, 1, 2, 1 }, { 1, 2, 3, 1 }, { 0, 4, 4, 2 }, { 0, 8, 8, 4 } };
+    private bool _rtLoading;
 
+    private int RtInt(string key, int fallback)
+    {
+        int v;
+        return int.TryParse(config.Get(key, fallback.ToString()), out v) ? v : fallback;
+    }
+
+    private int RtDetect()
+    {
+        // A config from before the switch existed: shadows on meant on.
+        if (config.Get("ray_tracing", config.Get("rt_shadows", "0")) != "1")
+            return 0;
+        bool three = config.Get("rt_shadows", "0") == "1" && config.Get("rt_reflections", "0") == "1" && config.Get("rt_ao", "0") == "1";
+        bool gi    = config.Get("rt_gi", "0") == "1";
+        int half = RtInt("rt_half_resolution", 0) != 0 ? 1 : 0;
+        int sh = RtInt("rt_shadow_samples", 4), ao = RtInt("rt_ao_samples", 4), gr = RtInt("rt_gi_samples", 2);
+        for (int q = 0; q < 4; q++)
+            if (three && gi == (q >= 2) && half == RtRays[q, 0] && sh == RtRays[q, 1] && ao == RtRays[q, 2] && gr == RtRays[q, 3])
+                return q + 1;
+        return RtCustom;
+    }
+
+    private void RtSave()
+    {
+        int sel = comboRayTracing.SelectedIndex;
+        if (sel == 0)
+        {
+            config.Set("ray_tracing", "0");
+            return;
+        }
+        if (sel < 1 || sel > 4)
+            return;
+        int q = sel - 1;
+        config.Set("ray_tracing", "1");
+        config.Set("rt_shadows", "1");
+        config.Set("rt_reflections", "1");
+        config.Set("rt_ao", "1");
+        config.Set("rt_gi", q >= 2 ? "1" : "0");
+        config.Set("rt_half_resolution", RtRays[q, 0].ToString());
+        config.Set("rt_shadow_samples", RtRays[q, 1].ToString());
+        config.Set("rt_ao_samples", RtRays[q, 2].ToString());
+        config.Set("rt_gi_samples", RtRays[q, 3].ToString());
+    }
+
+    /* The tracer needs PGXP's positions and the OpenGL renderer, as the game's
+     * own switch turns them on (Pc_Rt_SetMaster). */
+    private void comboRayTracing_SelectedIndexChanged(object sender, EventArgs e)
+    {
+        int sel = comboRayTracing.SelectedIndex;
+        if (_rtLoading || sel < 1 || sel > 4)
+            return;
+        pgxpYes.Checked = true;
+        int gl = Array.IndexOf(RendererValues, "gl");
+        if (gl >= 0 && gl < comboRender.Items.Count)
+            comboRender.SelectedIndex = gl;
     }
 
     private void btnControls_Click(object sender, EventArgs e)

@@ -158,7 +158,7 @@ public partial class Form1
             if (_aRadioSimple.Checked && !_simpleMode && !_simpleLoading) SimpleSet(true, true);
         };
         // A panel of their own keeps this pair apart from the form's other radios.
-        var modeHost = new Panel { Location = new Point(0, ClientSize.Height), Size = new Size(300, 28) };
+        var modeHost = new Panel { Location = new Point(0, ClientSize.Height), Size = new Size(232, 28) };
         modeHost.Controls.AddRange(new Control[] { _aLblMode, _aRadioSimple, _aRadioAdvanced });
         Controls.Add(modeHost);
 
