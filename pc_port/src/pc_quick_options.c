@@ -223,7 +223,7 @@ static const QoRowDef s_page0[] = {
     { ROW_OPT,   "bullet_decals",        0, NULL },
     { ROW_OPT,   "hd_font",              0, NULL },
     { ROW_OPT,   "builtin_hires",        0, "Load Built-in Materials" },
-    { ROW_EXTRA, NULL, QO_X_FACEANIM,       "Character Face Animation (WIP)" },
+    { ROW_EXTRA, NULL, QO_X_FACEANIM,       "Character Face Animation" },
     /* Frame cap, beside Weather_Rate for the same reason the Options menu puts
      * them together: both decide how fast the world ticks. */
     { ROW_OPT,   "fps_cap",              0, NULL },  /* FPS_Limit */
@@ -247,6 +247,7 @@ static const QoRowDef s_page0Simple[] = {
     /* The presets set the fog but leave it to the player to change. */
     { ROW_OPT,   "fog_strength",         0, "Original Fog Strength" },
     { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },  /* fog below 1.0 only: qo_page0_rows */
+    { ROW_EXTRA, NULL, QO_X_FACEANIM,       "Character Face Animation" },
     { ROW_PAGE,  NULL, 0,                   "Next page  (Graphics 2)" },
     { ROW_CLOSE, NULL, 0,                   "Close" },
 };
@@ -2086,6 +2087,26 @@ void Pc_QuickOptions_Update(int up, int down, int left, int right,
     if (qo_key_edge(SDL_SCANCODE_ESCAPE))   close    = 1;
     if (qo_key_edge(SDL_SCANCODE_PAGEDOWN) || qo_key_edge(SDL_SCANCODE_E)) pageNext = 1;
     if (qo_key_edge(SDL_SCANCODE_PAGEUP)   || qo_key_edge(SDL_SCANCODE_Q)) pagePrev = 1;
+    /* The page buttons are the controller's own shoulder buttons in every
+     * camera. The flags passed in come through the active control scheme, and
+     * an alternate camera's scheme gives the shoulders other jobs (L1 can come
+     * through as Cancel), so a shoulder press is read here and nothing else is
+     * taken from it this frame. */
+    {
+        extern int PsyX_RawControllerBindHeld(int buttonOrAxis);
+        static int s_shoulderWas[2];
+        const int  l1 = PsyX_RawControllerBindHeld(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) != 0;
+        const int  r1 = PsyX_RawControllerBindHeld(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) != 0;
+        if ((l1 && !s_shoulderWas[0]) || (r1 && !s_shoulderWas[1]))
+        {
+            pagePrev = l1 && !s_shoulderWas[0];
+            pageNext = r1 && !s_shoulderWas[1];
+            confirm  = 0;
+            close    = 0;
+        }
+        s_shoulderWas[0] = l1;
+        s_shoulderWas[1] = r1;
+    }
 
     /* The keybind panel opened from the Controls page owns input until it has
      * closed AND the press that closed it has ended; then this menu is back

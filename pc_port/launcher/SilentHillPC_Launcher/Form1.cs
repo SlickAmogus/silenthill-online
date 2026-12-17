@@ -2761,6 +2761,11 @@ public partial class Form1 : Form
         }
     }
 
+    private void OpenKofi()
+    {
+        try { Process.Start(new ProcessStartInfo(KofiUrl) { UseShellExecute = true }); } catch { }
+    }
+
     private void banner_MouseUp(object sender, MouseEventArgs e)
     {
         if (e.Button != MouseButtons.Right)
@@ -2778,6 +2783,8 @@ public partial class Form1 : Form
             _bannerMenu.Items.Add(new ToolStripSeparator());
             _bannerMenuDark = (ToolStripMenuItem)_bannerMenu.Items.Add("Dark mode", null, (s2, e2) => DarkModeSet(!_darkMode));
             _bannerMenuAdvanced = (ToolStripMenuItem)_bannerMenu.Items.Add("Advanced mode", null, (s2, e2) => SimpleSet(!_simpleMode, true));
+            _bannerMenu.Items.Add(new ToolStripSeparator());
+            _bannerMenu.Items.Add("Support on Ko-fi", null, (s2, e2) => OpenKofi());
             _bannerMenu.Items.Add("Cancel", null, (s2, e2) => { });
         }
 

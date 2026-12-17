@@ -11,6 +11,8 @@ name, objp, timbase, restp, outp = sys.argv[1:6]
 params = {}
 if len(sys.argv) > 6 and os.path.exists(sys.argv[6]):
     params = json.load(open(sys.argv[6])).get(name, {})
+if 'face' in params:
+    params['face']['_name'] = name
 
 BONES = {'Spine': 1, 'Head': 2, 'RightShoulder': 3, 'RightArm': 4, 'RightForeArm': 5, 'RightHand': 6,
          'LeftShoulder': 7, 'LeftArm': 8, 'LeftForeArm': 9, 'LeftHand': 10, 'Hips': 11, 'RightUpLeg': 12,

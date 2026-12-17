@@ -17,6 +17,37 @@ public partial class Form1
 {
     private bool          _simpleMode;
     private SimpleScene   _simple;
+    // The advanced page's 138 px box needs the abbreviated translations; the simple
+    // page has room for the full words.
+    private static readonly System.Collections.Generic.Dictionary<string, string[]> SimpleMinimapFull =
+        new System.Collections.Generic.Dictionary<string, string[]>
+    {
+        { "Circle + Top Left",     new[]{ "Círculo + superior izquierda", "Círculo + superior esquerdo", "Cercle + haut gauche", "Cerchio + alto a sinistra" } },
+        { "Circle + Top Right",    new[]{ "Círculo + superior derecha",   "Círculo + superior direito",  "Cercle + haut droite", "Cerchio + alto a destra" } },
+        { "Circle + Bottom Left",  new[]{ "Círculo + inferior izquierda", "Círculo + inferior esquerdo", "Cercle + bas gauche",  "Cerchio + basso a sinistra" } },
+        { "Circle + Bottom Right", new[]{ "Círculo + inferior derecha",   "Círculo + inferior direito",  "Cercle + bas droite",  "Cerchio + basso a destra" } },
+        { "Square + Top Left",     new[]{ "Cuadrado + superior izquierda", "Quadrado + superior esquerdo", "Carré + haut gauche", "Quadrato + alto a sinistra" } },
+        { "Square + Top Right",    new[]{ "Cuadrado + superior derecha",   "Quadrado + superior direito",  "Carré + haut droite", "Quadrato + alto a destra" } },
+        { "Square + Bottom Left",  new[]{ "Cuadrado + inferior izquierda", "Quadrado + inferior esquerdo", "Carré + bas gauche",  "Quadrato + basso a sinistra" } },
+        { "Square + Bottom Right", new[]{ "Cuadrado + inferior derecha",   "Quadrado + inferior direito",  "Carré + bas droite",  "Quadrato + basso a destra" } },
+    };
+
+    private static string SimpleMinimapName(string english)
+    {
+        string[] row;
+        if (SimpleMinimapFull.TryGetValue(english, out row))
+        {
+            switch (Loc.Current)
+            {
+                case LauncherLang.Spanish:    return row[0];
+                case LauncherLang.Portuguese: return row[1];
+                case LauncherLang.French:     return row[2];
+                case LauncherLang.Italian:    return row[3];
+            }
+        }
+        return Loc.T(english);
+    }
+
     private ComboBox      _sMinimap;
     private Button        _sPlay, _sControls, _sRA, _sMods;
     private Label         _aLblMode;
@@ -84,6 +115,9 @@ public partial class Form1
     private static readonly Rectangle SimpleCrtRect      = new Rectangle(SimpleRight, 202, 240, 26);
     private static readonly Rectangle SimpleModeSimple   = new Rectangle(118, SimpleModeY, 110, 26);
     private static readonly Rectangle SimpleModeAdvanced = new Rectangle(236, SimpleModeY, 150, 26);
+    // Top right, away from the update button; placed by its text width when drawn.
+    private Rectangle _sKofiRect = new Rectangle(580, 20, 160, 24);
+    private const string KofiUrl = "https://ko-fi.com/kushastronaut";
 
     /// <summary>Update settings for the view on screen: simple mode follows the
     /// realtime builds of the default repo without changing what Build Settings
@@ -222,7 +256,7 @@ public partial class Form1
         {
             int m = _sMinimap.SelectedIndex;
             _sMinimap.Items.Clear();
-            foreach (object o in comboMinimap.Items) _sMinimap.Items.Add(Loc.T(o.ToString()));
+            foreach (object o in comboMinimap.Items) _sMinimap.Items.Add(SimpleMinimapName(o.ToString()));
             if (_sMinimap.Items.Count > 0) _sMinimap.SelectedIndex = m >= 0 && m < _sMinimap.Items.Count ? m : 0;
             _sPlay.Text     = Loc.T("Play!");
             _sControls.Text = Loc.T("Controls");
@@ -257,6 +291,7 @@ public partial class Form1
         if (SimpleCrtRect.Contains(p))      return 13;
         if (SimpleModeSimple.Contains(p))   return 20;
         if (SimpleModeAdvanced.Contains(p)) return 21;
+        if (_sKofiRect.Contains(p))         return 30;
         return 0;
     }
 
@@ -287,6 +322,7 @@ public partial class Form1
         }
         else if (hit == 13) { _sCrt = !_sCrt; config.Set("post_process", _sCrt ? "1" : "0"); } // 1 = CRT
         else if (hit == 21) { SimpleSet(false, true); return; }
+        else if (hit == 30) { OpenKofi(); return; }
         else return;
         _simple.ContentChanged();
         SimpleSave();
@@ -394,6 +430,10 @@ public partial class Form1
             SimpleMark(g, SimpleModeAdvanced, true, false);
             SimpleOutlined(g, Loc.T("Advanced"), item, SimpleText,
                            new RectangleF(SimpleModeAdvanced.X + 28, SimpleModeAdvanced.Y + 1, 130, 22));
+            string kofi = "\u2665 " + Loc.T("Support on Ko-fi");
+            int kw = (int)Math.Ceiling(g.MeasureString(kofi, body, 400, StringFormat.GenericTypographic).Width) + 4;
+            _sKofiRect = new Rectangle(SimpleSize.Width - 24 - kw, 22, kw, 24);
+            SimpleOutlined(g, kofi, body, SimpleDim, new RectangleF(_sKofiRect.X, _sKofiRect.Y + 3, kw + 4, 22));
         }
     }
 
@@ -408,8 +448,8 @@ public partial class Form1
         if (rt > 0) id = rt + 1;
         var v = new Dictionary<string, string>
         {
-            { "disable_culling", id >= 2 ? "1" : "0" }, { "preload_chunks", "1" },
-            { "fog_strength", "1.00" }, { "whole_map_exteriors", "2" },
+            { "disable_culling", id >= 2 ? "1" : "0" }, { "chara_face_anim2", id >= 2 ? "1" : "0" },
+            { "preload_chunks", "1" }, { "fog_strength", "1.00" }, { "whole_map_exteriors", "2" },
         };
         if (id == 0)
         {
@@ -468,7 +508,7 @@ public partial class Form1
     // What the game uses for a key the config does not have.
     private static readonly Dictionary<string, string> SimpleDefaults = new Dictionary<string, string>
     {
-        { "disable_culling", "1" }, { "preload_chunks", "1" }, { "post_process", "0" }, { "tonemap", "0" },
+        { "disable_culling", "1" }, { "chara_face_anim2", "0" }, { "preload_chunks", "1" }, { "post_process", "0" }, { "tonemap", "0" },
         { "render_scale", "1" }, { "native_resolution", "0" }, { "vsync", "0" }, { "fps_cap", "30" },
         { "texture_filter", "0" }, { "msaa", "0" }, { "use_pgxp", "0" }, { "flashlight_mode", "0" },
         { "shadow_resolution", "1024" }, { "bullet_decals", "0" }, { "widescreen_mode", "1" }, { "menu_pillarbox", "1" },
@@ -498,7 +538,7 @@ public partial class Form1
                 // changed afterwards without leaving the preset.
                 if (kv.Key == "native_resolution") continue;
                 // Culling is set by a preset but is the player's to change.
-                if (kv.Key == "disable_culling") continue;
+                if (kv.Key == "disable_culling" || kv.Key == "chara_face_anim2") continue;
                 // On or automatic both draw the town; only Ultra needs it, and
                 // needs it not switched off.
                 if (kv.Key == "whole_map_exteriors")

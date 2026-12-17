@@ -28,7 +28,7 @@ int Pc_ModernShader_SkinLit(void)
  * shared GTE vertex shader multiplies v_color.xyz by that component, which
  * drives every modern fragment to pure black. Substitute the constant the
  * legacy path supplies for lit prims. */
-#define PC_COLOR_MULTIPLY "\t\tv_color.xyz *= a_texcoord.z;\n"
+#define PC_COLOR_MULTIPLY "\t\tv_color.xyz *= mod(a_texcoord.z, 4.0);\n"
 #define PC_COLOR_MULTIPLY_CONST "\t\tv_color.xyz *= 2.0;\n"
 
 /* Per-pixel character lighting, RGBA variant only (skins always upload RGBA).
@@ -261,6 +261,8 @@ static char* BuildModernSource(const char* source, TexFormat format)
 
     colorPatched = ReplaceOnce(uvPatched, PC_COLOR_MULTIPLY, PC_COLOR_MULTIPLY_CONST);
     free(uvPatched);
+    if (colorPatched == NULL)
+        SH_DBG("[MODERN] colour line not found in the shared shader; models, faces and items will not draw");
     if (colorPatched != NULL)
     {
         char* rtPatched = ReplaceOnce(colorPatched, PC_RT_MINE_AT, PC_RT_MINE);
