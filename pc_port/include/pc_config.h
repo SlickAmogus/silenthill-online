@@ -16,7 +16,7 @@
  *   6: pad_reload / pad_quick_turn default NONE -> rightshoulder / leftshoulder,
  *      filled only where the slot was unbound. (4 and 5 live on the mobile
  *      branches; numbering is shared so a merge never reuses a step.) */
-#define PC_CONFIG_VERSION 11
+#define PC_CONFIG_VERSION 12
 
 /* Minimap size range, as a percentage of the built-in MM_SIZE. The top end is a
  * little larger than the stock panel; the bottom end is a bit over half of it. */
@@ -755,6 +755,7 @@ typedef struct {
      * with gaps at the joints and is ignored, so everyone starts off.
      * (config key: chara_face_anim2) */
     int  charaFaceAnim;
+    int  lightGlow;              /* light_glow: lamp and bulb models glow (0/1) */
 
     /* Stock world and characters lit per pixel: the GTE light sum the PSX runs
      * per vertex, run per fragment instead. Off by default; applies live.

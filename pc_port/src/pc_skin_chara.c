@@ -538,6 +538,8 @@ typedef struct
     int         wheel;      /* this draw: 0 nobody's, 1 the local player, 2 a partner */
     unsigned long long wheelId; /* the partner, when wheel is 2 */
     float       shapeW[PC_LIP_SHAPES];
+    int         lipShown; /* shape on screen + 1; 0 = the rest mouth */
+    float       lipHold;  /* seconds before the shown shape may change */
     float       grip[2];
     float       palm[2][3]; /* model space: the side each hand's fingers curl to */
     int         palmOk[2];
@@ -3982,14 +3984,44 @@ static float Skin_BreathWeight(PcSkinChara* ch)
     return 0.5f - 0.5f * cosf(3.14159265f * ph);
 }
 
-/* The mouth follows the voice line's loudness when this character speaks it:
- * by the speaker table, or for an untabled line, when its pitch matches this
- * character's voice. Opening is quick and closing slower, so syllables read
- * as movement rather than a flicker. */
-/* How far each painted shape opens the jaw: the shape is the mouth, the chin
- * only follows it (A = M/B/P shut, D = wide open, X = rest). */
-static const float s_shapeJaw[PC_LIP_SHAPES] = { 0.0f, 0.15f, 0.4f, 0.8f, 0.45f, 0.2f, 0.1f, 0.4f, 0.0f };
+/* How open each shape is, for stepping between them (A..H, X). */
+static const int s_shapeOpen[PC_LIP_SHAPES] = { 0, 1, 2, 3, 2, 1, 1, 2, 0 };
 
+/* Vagrant Story's pace: a shape stays up 3 game ticks (2 for one passed
+ * through on the way), and the mouth only moves one step of openness at a
+ * time. The raw tracks change shape every 2-3 frames, which read as chatter. */
+/* Console "facecycle": every face steps through its mouth shapes A..H, X,
+ * 0.6 s each, so each can be looked at; blinking carries on. */
+int g_PcFaceCycle = 0;
+
+static int Skin_LipStep(PcSkinChara* ch, int want)
+{
+    float dt = g_DeltaTime / 4096.0f;
+    int cur = ch->lipShown > 0 ? ch->lipShown - 1 : PC_LIP_SHAPES - 1;
+    int d;
+
+    ch->lipHold -= dt;
+    if (want == cur || ch->lipHold > 0.0f)
+        return cur;
+    d = s_shapeOpen[want] - s_shapeOpen[cur];
+    if (d > 1 || d < -1)
+    {
+        int lvl = s_shapeOpen[cur] + (d > 0 ? 1 : -1);
+        cur = lvl == 1 ? 1 : 2; /* B, or C */
+        ch->lipHold = 2.0f / 30.0f;
+    }
+    else
+    {
+        cur = want;
+        ch->lipHold = 3.0f / 30.0f;
+    }
+    ch->lipShown = cur + 1;
+    return cur;
+}
+
+/* The mouth follows the voice line when this character speaks it: by the
+ * speaker table, or for an untabled line, when its pitch matches this
+ * character's voice. */
 static float Skin_MouthWeight(PcSkinChara* ch)
 {
     float dt = g_DeltaTime / 4096.0f, target = 0.0f, rate;
@@ -4015,7 +4047,9 @@ static float Skin_MouthWeight(PcSkinChara* ch)
             shape = Pc_Lip_Shape();
             if (shape < 0)
                 shape = level <= 0.05f ? PC_LIP_SHAPES - 1 : level < 0.35f ? 1 : level < 0.7f ? 2 : 3;
-            target = s_shapeJaw[shape];
+            /* The painted mouth does the talking, as on Vagrant Story: the
+             * chin dropping under every sound is what made it a puppet. */
+            target = 0.0f;
         }
     }
     /* The voice wheel has no track either: its loudness picks the shape, or a
@@ -4026,6 +4060,13 @@ static float Skin_MouthWeight(PcSkinChara* ch)
         if (wl0 > 0.05f)
             shape = wl0 < 0.35f ? 1 : wl0 < 0.7f ? 2 : 3;
     }
+    if (shapes && g_PcFaceCycle)
+    {
+        shape = (int)(SDL_GetTicks() / 600u) % PC_LIP_SHAPES;
+        target = 0.0f;
+    }
+    else if (shapes)
+        shape = Skin_LipStep(ch, shape < 0 ? PC_LIP_SHAPES - 1 : shape);
     /* Swapped, not faded: a shape's key unfolds its patch from a point, so a
      * weight between 0 and 1 drew a shrunken mouth beside the painted one. */
     for (k = 0; k < PC_LIP_SHAPES && shapes; k++)

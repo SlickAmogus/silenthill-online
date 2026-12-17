@@ -2541,6 +2541,38 @@ static void CharaPrimProbe_Note(const s_ModelInfo* modelInfo, const char* what)
 int g_PcCharaGhostDraw = 0;
 #endif
 
+#ifdef SH_PC_PORT
+/* Models that are lights in the world, by the names the artists gave them:
+ * their texels brighter than the threshold glow (Light Glow). The pole of a
+ * street lamp is grey and stays lit as before; its head is near white. */
+static const struct { const char* prefix; u8 thr; } s_pcGlowModels[] = {
+    { "GAITO",    20 }, /* street lights: business district, resort, park */
+    { "SIGNAL",   14 }, /* traffic lights */
+    { "LIGHT",    17 }, /* LIGHT, LIGHT1..7, LIGHT_H, LIGHT_HI, LIGHT_NE */
+    { "XLIGHT_H", 17 }, /* school */
+    { "AKARI_HI", 17 }, /* hospital lamp */
+    { "KEIKO_HI", 17 }, /* hospital fluorescent tube */
+    { "BULB",     17 }, /* sewer bulbs */
+    { "GLSIGN_N", 14 }, /* glowing sign */
+    { "TVM_HIDE", 12 }, /* TV */
+};
+
+static int Pc_GlowCode(const s_ModelHeader* hdr)
+{
+    s32 i;
+
+    if (!g_PcConfig.lightGlow || hdr == NULL)
+        return 0;
+    for (i = 0; i < (s32)(sizeof(s_pcGlowModels) / sizeof(s_pcGlowModels[0])); i++)
+    {
+        size_t n = strlen(s_pcGlowModels[i].prefix);
+        if (strncmp(hdr->name.str, s_pcGlowModels[i].prefix, n > 8 ? 8 : n) == 0)
+            return 1 + s_pcGlowModels[i].thr;
+    }
+    return 0;
+}
+#endif
+
 void func_80057090(s_ModelInfo* modelInfo, GsOT* arg1, s32 arg2, MATRIX* viewMat, MATRIX* worldMat, u16 arg5) // 0x80057090
 {
     s32            temp_a0;
@@ -2580,6 +2612,12 @@ void func_80057090(s_ModelInfo* modelInfo, GsOT* arg1, s32 arg2, MATRIX* viewMat
     temp_a0 = modelHdr->field_B_4;
 #ifdef SH_PC_PORT
     s_pcOtTagBase = func_800571D0(modelHdr->field_B_1);
+    {
+        extern int   g_PsyX_EmissiveDraw;
+        extern float g_PsyX_EmissiveGain;
+        g_PsyX_EmissiveGain = g_PcConfig.lightGlow ? 1.0f : 0.0f;
+        g_PsyX_EmissiveDraw = Pc_GlowCode(modelHdr);
+    }
 #endif
 
 #ifdef SH_PC_PORT
@@ -2590,6 +2628,10 @@ void func_80057090(s_ModelInfo* modelInfo, GsOT* arg1, s32 arg2, MATRIX* viewMat
     {
         if (g_PcCharaPrimProbeActive) CharaPrimProbe_Note(modelInfo, "wide (v7) drawer");
         Pc_WideLm_DrawPart(modelInfo, otTag, arg2, viewMat, worldMat, arg5);
+        {
+            extern int g_PsyX_EmissiveDraw;
+            g_PsyX_EmissiveDraw = 0;
+        }
         return;
     }
 #endif
@@ -2621,6 +2663,12 @@ void func_80057090(s_ModelInfo* modelInfo, GsOT* arg1, s32 arg2, MATRIX* viewMat
             func_80057344(modelInfo, otTag, arg2, viewMat);
         }
     }
+#ifdef SH_PC_PORT
+    {
+        extern int g_PsyX_EmissiveDraw;
+        g_PsyX_EmissiveDraw = 0;
+    }
+#endif
 }
 
 s32 func_800571D0(u32 arg0) // 0x800571D0

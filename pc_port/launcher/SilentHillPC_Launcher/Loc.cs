@@ -80,7 +80,7 @@ namespace SilentHillPC_Launcher
             switch (l)
             {
                 case LauncherLang.Spanish:    return "Español";
-                case LauncherLang.Portuguese: return "Português";
+                case LauncherLang.Portuguese: return "Português (Brasil)";
                 case LauncherLang.French:     return "Français";
                 case LauncherLang.German:     return "Deutsch";
                 case LauncherLang.Italian:    return "Italiano";
