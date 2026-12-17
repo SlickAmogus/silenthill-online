@@ -1364,7 +1364,7 @@ void Pc_Rt_QualityStep(int dir)
 
 const char* Pc_Rt_QualityName(int q)
 {
-    static const char* const names[PC_RT_QUALITY_COUNT] = { "Low", "Normal", "High", "Ultra" };
+    static const char* const names[PC_RT_QUALITY_COUNT] = { "Low", "Medium", "High", "Ultra" };
 
     return (q >= 0 && q < PC_RT_QUALITY_COUNT) ? names[q] : "Custom";
 }
