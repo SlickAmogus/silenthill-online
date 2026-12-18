@@ -32,6 +32,8 @@
  *                          BIND LIST / UNBIND <key> / UNBINDALL
  *                          BIND pad:<input> <cmd> (controller) / ADDCONTROL <cmd> / REMOVECONTROL <cmd>
  *   NEXTGUN / NEXTMELEE    - next owned gun / melee weapon (works with the weapon raised)
+ *   NEXTWEAPON             - next owned weapon of either kind
+ *   PREVGUN / PREVMELEE / PREVWEAPON - the same, backwards
  *   ABOUT                - PC port credits (same block the staff roll appends)
  *   PCCREDITS [0|1]      - toggle that block in the staff roll (persists)
  *   LOGA / LOGB          - stamp an incremental A#/B# position mark
@@ -1878,9 +1880,12 @@ void Pc_ConsoleExec(const char* line)
             push_lines(DEBUG_PAGE1, (int)(sizeof(DEBUG_PAGE1) / sizeof(DEBUG_PAGE1[0])));
     } else if (strcmp(cmd, "AMBSFX") == 0) {
         cmd_ambsfx(arg);
-    } else if (strcmp(cmd, "NEXTGUN") == 0 || strcmp(cmd, "NEXTMELEE") == 0) {
-        extern const char* Pc_NextWeaponRequest(int guns);
-        const char* why = Pc_NextWeaponRequest(cmd[4] == 'G');
+    } else if ((strncmp(cmd, "NEXT", 4) == 0 || strncmp(cmd, "PREV", 4) == 0) &&
+               (strcmp(cmd + 4, "GUN") == 0 || strcmp(cmd + 4, "MELEE") == 0 || strcmp(cmd + 4, "WEAPON") == 0)) {
+        /* kind: 0 melee, 1 guns, 2 either (pc_combat.c PC_NW_*) */
+        extern const char* Pc_NextWeaponRequest(int kind, int dir);
+        const int   kind = cmd[4] == 'G' ? 1 : (cmd[4] == 'M' ? 0 : 2);
+        const char* why  = Pc_NextWeaponRequest(kind, cmd[0] == 'N' ? 1 : -1);
         if (why != NULL)
             cprintf("%s", why);
     } else if (strcmp(cmd, "ADDCONTROL") == 0) {

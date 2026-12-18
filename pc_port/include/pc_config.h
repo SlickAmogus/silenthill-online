@@ -384,7 +384,7 @@ typedef struct {
     int altButtonSprint;    /* "Always use button based sprinting": 1 = walk by default, sprint ONLY while the bound run control is held — applies to alt cameras (TPS/OTS/FPS) AND 2D control under any camera; 0 = a near-full stick push also sprints (config key: altcam_button_sprint) */
     int immersiveFpsHeadTracking; /* 1 = FPS view direction follows Harry's animated head-bone rotation (idle sway/lean), mouse layered on top (config key: immersive_fps_head_tracking) */
     int control2d;          /* 1 = 2D screen-relative movement (input aligns with the camera; Harry turns to face the move direction) under ALL non-FPS camera styles (config key: control_2d) — an Experiment, off by default */
-    int control2dSnap;      /* 1 = 2D control snaps Harry instantly to the input direction instead of turning into it (config key: control_2d_snap); default 0 */
+    int control2dSnap;      /* old key control_2d_snap: read only to move it to control2dTurnSpeed = 400 (pc_config.c) */
     int control2dHold;      /* 1 = under the fixed cameras a held 2D direction keeps its world line while the camera turns (config key: control_2d_hold); 0 = re-read from the picture every frame */
     int disableDpadMovement; /* 1 = the controller D-pad no longer drives movement, freeing those D-pad inputs to be bound to other actions (config key: disable_dpad_movement); default 0 */
     int menuFilter;          /* 1 = bilinear-filter menus / 2D screens, independent of the in-game texture Filtering mode; default 0 (config key: menu_filter) */
@@ -796,6 +796,22 @@ typedef struct {
     /* 1 = no crosshair while a melee weapon, or nothing, is equipped, in every
      * camera; guns keep it. (config key: crosshair_hide_melee) */
     int crosshairHideMelee;
+    /* Loaded and spare rounds in the bottom-right corner while aiming a gun,
+     * in the game's font. Off by default. (config key: ammo_counter) */
+    int ammoCounter;
+    /* How fast Harry turns to face the way he is pushed under 2D control, in
+     * percent: 100 = each 30 fps frame closes a quarter of the angle left,
+     * 400 = faces the new direction at once (what control_2d_snap was),
+     * capped at 900 deg/s; both scale with it. 10..400 (config key:
+     * control_2d_turn_speed); default 100. */
+    int control2dTurnSpeed;
+    /* How gradually that turn speeds up and slows down, 0..100: 0 = it starts
+     * at full rate, 100 = about two thirds of a second to get going (config
+     * key: control_2d_turn_smoothing); default 35. */
+    int control2dTurnSmoothing;
+    /* 1 = Harry pushes the volumetric fog aside as he walks; 0 = only the other
+     * characters do (config key: vol_fog_player_wake); default 1. */
+    int volFogPlayerWake;
 
     /* 0 = cutscenes play without the black bars at the top and bottom; the
      * scene runs exactly as with them. (config key: cutscene_letterbox) */

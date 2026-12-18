@@ -4634,6 +4634,50 @@ int Pc_SkinChara_PrepareDraw(u32 handle, PcModernDrawBinding* binding)
     return 1;
 }
 
+/* The flare's seed pixel (PsyX_SeedPixelArm): the whole mesh is one OT
+ * packet, but the stock body's faces each sort at their own depth, so only
+ * triangles that would sort nearer than the seed's bucket may cover it. */
+int Pc_SkinChara_CoversPoint(u32 handle, float x, float y, int bucket)
+{
+    int ci = (int)((handle >> 8) & 0xFF), inst = (int)((handle >> 6) & 3), buf = (int)((handle >> 5) & 1),
+        m = (int)(handle & 0x1F);
+    const PcSkinChara* ch;
+    const PcSkinMat* mat;
+    const GrModernVertex* out;
+    const u32* idx;
+    int t, n, shift;
+
+    if (ci >= s_charaCount || s_chara[ci].state != 1 || m >= s_chara[ci].matCount)
+        return 0;
+    ch = &s_chara[ci];
+    mat = &ch->mats[m];
+    out = mat->out[inst][buf];
+    idx = mat->idx[inst][buf];
+    n = mat->idxCount[inst][buf];
+    shift = ch->otShift[inst][buf];
+    if (out == NULL || idx == NULL)
+        return 0;
+    for (t = 0; t + 2 < n; t += 3)
+    {
+        const GrModernVertex* a = &out[idx[t]];
+        const GrModernVertex* b = &out[idx[t + 1]];
+        const GrModernVertex* c = &out[idx[t + 2]];
+        float area, w0, w1;
+        int z = (int)((a->vsz + b->vsz + c->vsz) * (1.0f / 3.0f));
+
+        if (PC_SKIN_OT_BASE + ((z >> shift) >> 2) >= bucket)
+            continue;
+        area = (b->x - a->x) * (c->y - a->y) - (c->x - a->x) * (b->y - a->y);
+        if (area == 0.0f)
+            continue;
+        w0 = ((b->x - x) * (c->y - y) - (c->x - x) * (b->y - y)) / area;
+        w1 = ((c->x - x) * (a->y - y) - (a->x - x) * (c->y - y)) / area;
+        if (w0 >= 0.0f && w1 >= 0.0f && w0 + w1 <= 1.0f)
+            return 1;
+    }
+    return 0;
+}
+
 void Pc_SkinChara_ApplyLighting(u32 handle, unsigned int program)
 {
     enum { U_LIT, U_NMAP, U_NTEX, U_POINT, U_L0, U_L1, U_L2, U_L1MAG, U_LPOS, U_LC0, U_LC1, U_LC2, U_BK, U_BRIGHT,

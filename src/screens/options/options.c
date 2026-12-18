@@ -416,9 +416,8 @@ static const s_PcOpt PCOPT_S[] = {
  * and the invert toggles. (The New-Game start Map row now lives on page 4.) */
 static const s_PcOpt PCOPT_C[] = {
     { "2D_Controls",       &g_PcConfig.control2d,        "control_2d",             VAL_ONOFF, 2, LBL_ONOFF, NULL, 1, PCK_INT },
-    /* control_2d_snap is config-only now — the default turn-into-the-direction 2D
-     * control is what players expect, so the in-game toggle was dropped. The key
-     * still loads from config.cfg (pc_config.c) for anyone who wants instant snap. */
+    /* Instant snap is 2D Turn Speed at 400% (quick menu); control_2d_snap only
+     * migrates to it (pc_config.c). */
     /* 11 rows is this page's hard ceiling (see Bullet_Decals below), and the
      * touch rows would take it to 13. The two mouse rows are what give way on a
      * phone, because there is no mouse there to invert or set a speed for.
@@ -882,6 +881,29 @@ static const char* PcOpt_PadLabel(char* buf, int bufsz, int maxChars)
 }
 #endif
 
+/* The resolution the game is shown at. Exclusive fullscreen can only use a
+ * mode the display has: most have no 320x240 and run it at 640x480, and the
+ * menus said 320x240 while the dither list showed 640x480 (issue #257). */
+static const char* PcOpt_ResolutionShown(char* buf, int bufsz)
+{
+    int w = g_PcConfig.windowWidth, h = g_PcConfig.windowHeight;
+
+    if (g_PcConfig.fullscreen == 1)
+    {
+        extern void PsyX_GetPresentSize(int* w, int* h);
+        int         pw = 0, ph = 0;
+
+        PsyX_GetPresentSize(&pw, &ph);
+        if (pw > 0 && ph > 0)
+        {
+            w = pw;
+            h = ph;
+        }
+    }
+    snprintf(buf, bufsz, "%dx%d", w, h);
+    return buf;
+}
+
 static const char* PcOpt_ValueLabel(const s_PcOpt* e, char* buf, int bufsz)
 {
     if (e->kind == PCK_RES) {
@@ -1256,7 +1278,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
        QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
        QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX,
-       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS, QO_X_CUTHSHIFT };
+       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS, QO_X_CUTHSHIFT, QO_X_AMMOCOUNTER,
+       QO_X_TURN2D, QO_X_VOLFOGWAKE, QO_X_TURN2DSMOOTH };
 
 /* display_aspect = crt puts the picture on (4:3 x trim), so one framebuffer
  * pixel lands on screen this many times wider than tall at trim 1.0. It is the
@@ -1400,6 +1423,16 @@ const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz)
         return Pc_LangQuickMenu(g_PcConfig.crosshairHideMelee ? "On" : "Off");
     case QO_X_LETTERBOX:
         return Pc_LangQuickMenu(g_PcConfig.cutsceneLetterbox ? "On" : "Off");
+    case QO_X_AMMOCOUNTER:
+        return Pc_LangQuickMenu(g_PcConfig.ammoCounter ? "On" : "Off");
+    case QO_X_VOLFOGWAKE:
+        return Pc_LangQuickMenu(g_PcConfig.volFogPlayerWake ? "On" : "Off");
+    case QO_X_TURN2D:
+        snprintf(buf, bufsz, "%d%%", g_PcConfig.control2dTurnSpeed);
+        return buf;
+    case QO_X_TURN2DSMOOTH:
+        snprintf(buf, bufsz, "%d%%", g_PcConfig.control2dTurnSmoothing);
+        return buf;
     case QO_X_PGXPSNOW:
         return Pc_LangQuickMenu(g_PcConfig.pgxpSnow ? "On" : "Off");
     case QO_X_RTDENOISE:
@@ -2078,6 +2111,39 @@ void PcOpt_QuickExtraAdjust(int which, int dir)
         break;
     case QO_X_LETTERBOX:
         PcConfig_LetterboxToggle();
+        break;
+    /* pc_volfog.c reads it each frame, so it applies live. */
+    case QO_X_VOLFOGWAKE:
+        g_PcConfig.volFogPlayerWake = !g_PcConfig.volFogPlayerWake;
+        PcConfig_SaveKeyValue("vol_fog_player_wake", g_PcConfig.volFogPlayerWake ? "1" : "0");
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        break;
+    /* dir carries the step: the quick menu grows it the longer the arrow is
+     * held. Past the first step it lands on a multiple of it. */
+    case QO_X_TURN2D:
+    case QO_X_TURN2DSMOOTH: {
+        const int   smooth = (which == QO_X_TURN2DSMOOTH);
+        int*        val    = smooth ? &g_PcConfig.control2dTurnSmoothing : &g_PcConfig.control2dTurnSpeed;
+        const int   lo     = smooth ? 0 : 10, hi = smooth ? 100 : 400;
+        const int   step   = (dir < 0) ? -dir : dir;
+        int         v      = *val + dir;
+        char        b[16];
+        if (step > 1)
+            v = (dir > 0) ? (v / step) * step : ((v + step - 1) / step) * step;
+        v = (v < lo) ? lo : ((v > hi) ? hi : v);
+        if (v != *val)
+        {
+            *val = v;
+            snprintf(b, sizeof(b), "%d", v);
+            PcConfig_SaveKeyValue(smooth ? "control_2d_turn_smoothing" : "control_2d_turn_speed", b);
+            Sd_PlaySfx(Sfx_MenuMove, 0, 64);
+        }
+        break;
+    }
+    case QO_X_AMMOCOUNTER:
+        g_PcConfig.ammoCounter = !g_PcConfig.ammoCounter;
+        PcConfig_SaveKeyValue("ammo_counter", g_PcConfig.ammoCounter ? "1" : "0");
+        Sd_PlaySfx(Sfx_MenuMove, 0, 64);
         break;
     /* Pc_CrosshairDraw reads it each frame, so it applies live. */
     case QO_X_CROSSHAIRMELEE:

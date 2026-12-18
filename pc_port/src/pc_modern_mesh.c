@@ -1178,6 +1178,13 @@ void Pc_ModernMesh_ApplyLighting(u32 meshHandle, unsigned int program)
     Pc_SkinChara_ApplyLighting(meshHandle, program);
 }
 
+int PsyX_ModernMeshCoversPoint(unsigned handle, float x, float y, int bucket)
+{
+    if (handle & PC_SKIN_HANDLE_FLAG)
+        return Pc_SkinChara_CoversPoint(handle, x, y, bucket);
+    return 0;
+}
+
 int Pc_ModernMesh_PrepareDraw(u32 meshHandle, PcModernDrawBinding* binding)
 {
     PcModernMeshEntry* entry = NULL;
