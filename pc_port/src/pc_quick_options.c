@@ -84,7 +84,8 @@ enum { QO_X_SHADOW = 0, QO_X_SPEAKERS, QO_X_BGM, QO_X_SFX,
        QO_X_GYROAIM, QO_X_GYROSENS, QO_X_GYROMOVE, QO_X_FLASHAIM, QO_X_WORLDVIS,
        QO_X_PRESET, QO_X_SDITHER, QO_X_CFGMODE, QO_X_BUTTONSPRINT, QO_X_PGXPSNOW,
        QO_X_RTDENOISE, QO_X_VOLFOG, QO_X_VOLFOGDENS, QO_X_LETTERBOX,
-       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS, QO_X_CUTHSHIFT };
+       QO_X_VOLFOGIN, QO_X_VOLFOGNIGHT, QO_X_VOLFOGNDENS, QO_X_CUTHSHIFT, QO_X_AMMOCOUNTER,
+       QO_X_TURN2D, QO_X_VOLFOGWAKE, QO_X_TURN2DSMOOTH };
 extern const char* PcOpt_QuickExtraLabel(int which, char* buf, int bufsz);
 extern void        PcOpt_QuickExtraAdjust(int which, int dir);
 extern void        PcOpt_QuickViewReset(int mode);
@@ -251,6 +252,7 @@ static const QoRowDef s_page1[] = {
      * does not get one, that page keeps its slack for the next HUD setting. */
     { ROW_EXTRA, NULL, QO_X_CROSSHAIRSTYLE,  "Crosshair Style" },
     { ROW_EXTRA, NULL, QO_X_CROSSHAIRMELEE,  "Hide Crosshair for Melee" },
+    { ROW_EXTRA, NULL, QO_X_AMMOCOUNTER,     "Ammo Counter" },
     { ROW_OPT,   "low_health_glow",      0, NULL },
     { ROW_EXTRA, NULL, QO_X_LETTERBOX,       "Cutscene Letterbox" },
 /* Not on mobile: it would not do anything. PsyX_SPUAL_SetOutputMode is an
@@ -285,6 +287,8 @@ _Static_assert(sizeof(s_page1) / sizeof(s_page1[0]) <= QO_MAX_ROWS,
 static const QoRowDef s_page5[] = {
     { ROW_ACTION, NULL, QO_A_KEYBINDS,       "Edit Keybinds" },
     { ROW_OPT,   "control_2d",             0, NULL },
+    { ROW_EXTRA, NULL, QO_X_TURN2D,          "2D Turn Speed" },  /* 2D on, snap off: qo_controls_page */
+    { ROW_EXTRA, NULL, QO_X_TURN2DSMOOTH,    "2D Turn Smoothing" },
     { ROW_OPT,   "mouse_sensitivity",      0, NULL },
     { ROW_OPT,   "controller_sensitivity", 0, NULL },
     { ROW_OPT,   "invert_mouse_y",         0, NULL },
@@ -2043,16 +2047,21 @@ static void qo_activate(const QoRowDef* r, int dir)
  * uncapped frame rate a held arrow stepped every few milliseconds. */
 #define QO_REPEAT_FIRST_MS 380u
 #define QO_REPEAT_MS       85u
+/* How long the left or right being repeated has been held, for rows whose step
+ * grows the longer it is held (qo_held_step). */
+static Uint32 s_lrHeldMs;
 static int qo_repeat(int idx, int held)
 {
     static int    s_wasHeld[4];
     static Uint32 s_nextAt[4];
+    static Uint32 s_since[4];
     Uint32 now = SDL_GetTicks();
     int fire = 0;
 
     if (held && !s_wasHeld[idx])
     {
         fire = 1;
+        s_since[idx]  = now;
         s_nextAt[idx] = now + QO_REPEAT_FIRST_MS;
     }
     else if (held && (Sint32)(now - s_nextAt[idx]) >= 0)
@@ -2060,7 +2069,11 @@ static int qo_repeat(int idx, int held)
         fire = 1;
         s_nextAt[idx] = now + QO_REPEAT_MS;
     }
+    if (idx >= 2 && !held && s_wasHeld[idx])
+        s_lrHeldMs = 0;
     s_wasHeld[idx] = held;
+    if (fire && idx >= 2)
+        s_lrHeldMs = now - s_since[idx];
     return fire;
 }
 

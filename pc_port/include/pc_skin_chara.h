@@ -49,6 +49,7 @@ typedef struct _ModelInfo s_ModelInfo;
 void  Pc_PartFillScratch(s_ModelInfo* modelInfo, MATRIX* viewMat);
 
 int   Pc_SkinChara_PrepareDraw(u32 handle, PcModernDrawBinding* binding);
+int   Pc_SkinChara_CoversPoint(u32 handle, float x, float y, int bucket);
 
 /* Sets the per-pixel lighting uniforms (and the normal map) on the bound
  * modern program for a skin handle; any other handle switches them off. */

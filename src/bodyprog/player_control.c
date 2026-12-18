@@ -2237,6 +2237,7 @@ void Player_LogicUpdate(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINA
                     static q3_12   s_2dLockStick   = 0;
                     static q3_12   s_2dTravelYaw   = 0; /* world heading he travelled last frame */
                     static int     s_2dHaveTravel  = 0;
+                    static float   s_2dTurnVel     = 0.0f; /* Q12 angle per 30 fps frame */
                     static Uint32  s_2dLastRunMs   = 0;
                     static s8      s_2dPrevMapIdx  = -1;
                     static s8      s_2dPrevRoomIdx = -1;
@@ -2380,24 +2381,49 @@ void Player_LogicUpdate(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINA
                         s_2dTravelYaw  = targetYaw;
                         s_2dHaveTravel = 1;
 
-                        if (g_PcConfig.control2dSnap) {
-                            /* snap: face the input direction immediately */
+                        if (g_PcConfig.control2dTurnSpeed >= 400) {
+                            /* 2D Turn Speed's top: face the input direction at once */
+                            s_2dTurnVel = 0.0f;
                             player->rotation.vy = Q12_ANGLE_NORM_U(targetYaw + Q12_ANGLE(360.0f));
                         } else {
-                            /* COSMETIC ONLY: the mesh slews toward the travel direction at
-                             * ~900 deg/s so a reversal reads as a spin rather than a pop.
+                            /* COSMETIC ONLY: the mesh eases toward the travel direction.
                              * It must never gate movement — see the g_Player_IsMovingForward
-                             * assignment below. */
+                             * assignment below. A flat 900 deg/s finished a 45 deg diagonal
+                             * change in a frame and a half, which read as a snap on a
+                             * keyboard (and swung the flashlight with it): each 30 fps frame
+                             * now closes a quarter of what is left, so a diagonal settles over
+                             * about a third of a second, still capped at 900 deg/s so a
+                             * reversal spins rather than drifts. Both scale with
+                             * control_2d_turn_speed (400% snaps, above).
+                             * control_2d_turn_smoothing then has the turn rate itself
+                             * catch up with that over a few frames, so a turn winds up
+                             * instead of starting at full rate (the sequels' camera mods
+                             * turn this way). The ease-out above is the wind-down. */
+                            const float frames  = (float)g_DeltaTime / (float)TIMESTEP_30_FPS;
+                            const float speed   = (float)g_PcConfig.control2dTurnSpeed / 100.0f;
+                            const float keep    = 1.0f - 0.25f * speed;
+                            const float velKeep = 0.9f * (float)g_PcConfig.control2dTurnSmoothing / 100.0f;
+                            const float cap     = (float)Q12_ANGLE(30.0f) * speed;
                             q3_12 diff   = Math_AngleNormalizeSigned(targetYaw - player->rotation.vy);
-                            q3_12 turn2d = TIMESTEP_SCALE_30_FPS(g_DeltaTime, Q12_ANGLE(30.0f));
-                            q3_12 step   = diff;
-                            if (step >  turn2d) step =  turn2d;
-                            if (step < -turn2d) step = -turn2d;
+                            float want   = (frames > 0.0f) ? (float)diff * (1.0f - powf(keep, frames)) / frames : 0.0f;
+                            q3_12 step;
+                            if (want >  cap) want =  cap;
+                            if (want < -cap) want = -cap;
+                            s_2dTurnVel += (want - s_2dTurnVel) * (1.0f - powf(velKeep, frames));
+                            step = (q3_12)(s_2dTurnVel * frames);
+                            if (step == 0 && diff != 0 && s_2dTurnVel * (float)diff > 0.0f) step = (diff > 0) - (diff < 0);
+                            /* Never past the direction: it stops there. */
+                            if ((diff >= 0 && step > diff) || (diff < 0 && step < diff))
+                            {
+                                step        = diff;
+                                s_2dTurnVel = 0.0f;
+                            }
                             player->rotation.vy = Q12_ANGLE_NORM_U(player->rotation.vy + step + Q12_ANGLE(360.0f));
                         }
                     } else {
                         s_2dLocked     = 0;
                         s_2dHaveTravel = 0;
+                        s_2dTurnVel    = 0.0f;
                     }
 
                     /* Reuse the shim's forward walk/run anim + speed by flagging a
