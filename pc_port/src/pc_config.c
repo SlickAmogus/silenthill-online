@@ -171,6 +171,10 @@ s_PcConfig g_PcConfig = {
     .crosshairSize       = 100.0f,
     .crosshairFpsAimOnly = 0, /* FPS crosshair: 0 = always shown, 1 = only while aiming */
     .crosshairHideMelee  = 0, /* 1 = no crosshair unless a gun is equipped */
+    .ammoCounter         = 0,
+    .control2dTurnSpeed  = 100,
+    .control2dTurnSmoothing = 35,
+    .volFogPlayerWake    = 1,
     .cutsceneLetterbox   = 1,
     .autoReload          = 2, /* 0 = reload button only, 1 = after a dry fire, 2 = original (also on aim) */
     .ragdoll             = 0,
@@ -1631,6 +1635,24 @@ void PcConfig_Load(const char* path)
         {
             g_PcConfig.crosshairHideMelee = (atoi(value) != 0);
         }
+        else if (strcmp(key, "ammo_counter") == 0)
+        {
+            g_PcConfig.ammoCounter = (atoi(value) != 0);
+        }
+        else if (strcmp(key, "control_2d_turn_speed") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.control2dTurnSpeed = (v < 10) ? 10 : ((v > 400) ? 400 : v);
+        }
+        else if (strcmp(key, "control_2d_turn_smoothing") == 0)
+        {
+            int v = atoi(value);
+            g_PcConfig.control2dTurnSmoothing = (v < 0) ? 0 : ((v > 100) ? 100 : v);
+        }
+        else if (strcmp(key, "vol_fog_player_wake") == 0)
+        {
+            g_PcConfig.volFogPlayerWake = (atoi(value) != 0);
+        }
         else if (strcmp(key, "cutscene_letterbox") == 0)
         {
             g_PcConfig.cutsceneLetterbox = (atoi(value) != 0);
@@ -2443,6 +2465,16 @@ else if (strcmp(key, "enable_plugins") == 0)
         g_PcConfig.configVersion = PC_CONFIG_VERSION;
         snprintf(vbuf, sizeof(vbuf), "%d", g_PcConfig.configVersion);
         PcConfig_SaveKeyValue("config_version", vbuf);
+    }
+
+    /* control_2d_snap was folded into 2D Turn Speed: its top, 400%, faces the
+     * new direction at once. A config that asked for snap keeps it. */
+    if (g_PcConfig.control2dSnap)
+    {
+        g_PcConfig.control2dSnap      = 0;
+        g_PcConfig.control2dTurnSpeed = 400;
+        PcConfig_SaveKeyValue("control_2d_turn_speed", "400");
+        PcConfig_SaveKeyValue("control_2d_snap", "0");
     }
 
     /* Before ray_tracing existed, an effect being on was ray tracing being on;

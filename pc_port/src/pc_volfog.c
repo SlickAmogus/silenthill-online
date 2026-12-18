@@ -270,8 +270,12 @@ void Pc_VolFog_FrameUpdate(void)
 
     VolFog_Body(0, g_SysWork.playerWork.player.model.charaId, &g_SysWork.playerWork.player.position,
                 VolFog_Radius(&g_SysWork.playerWork.player), dt,
-                &bodies[n++]);
+                &bodies[0]);
     memcpy(center, bodies[0].pos, sizeof(center));
+    /* The fog is still laid out around Harry; he just stops being one of the
+     * bodies that push it. */
+    if (g_PcConfig.volFogPlayerWake)
+        n = 1;
     /* A room change moves Harry metres in a frame, often onto ground the last
      * room used at another height (another floor, an interior laid over the
      * street). The floor map kept the old heights and the grid the old fog,

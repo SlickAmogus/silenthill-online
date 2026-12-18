@@ -39,6 +39,8 @@ extern void Shadow_Copy(void* dst, const void* src);
 /* The chest lens flare (func_8008D990) is a SEPARATE effect from the water
  * reflection prims and must never be gated on PGXP/flashlight state. */
 extern int g_PsxUsePgxp;
+extern void PsyX_SeedPixelArm(const void* seedTag, const void* endTag, int x, int y, int bucket);
+extern int  PsyX_SeedPixelVisible(void);
 extern int g_PsyX_UsePerPixelFlashlight;
 #endif
 
@@ -87,16 +89,7 @@ void func_8008D470(q3_12 lensFlareIntensity, SVECTOR* rot, VECTOR3* pos, s_Water
         {
             D_800C4818.field_2 = 1;
             D_800C4818.field_8 = func_8008D8C0(lensFlareIntensity, D_800C4818.field_C.vz, D_800C4818.field_20);
-#ifndef SH_PC_PORT
-            /* Occlusion seed: draws a 1x1 white tile at the flare position and
-             * a DR_MOVE that copies the framebuffer pixels behind it for
-             * func_8008D850's visibility readback. PC skips it: the build runs
-             * PSYX_SKIP_FRAMEBUFFER_STORE (drawn pixels never reach CPU-side
-             * VRAM, so the readback can't work), and the packet layout here
-             * uses hardcoded PSX byte offsets. func_8008D850 returns visible
-             * on PC instead. */
             func_8008D5A0(&D_800C4818.field_C, D_800C4818.field_20);
-#endif
         }
         else
         {
@@ -127,6 +120,44 @@ void func_8008D470(q3_12 lensFlareIntensity, SVECTOR* rot, VECTOR3* pos, s_Water
 
 void func_8008D5A0(VECTOR3* arg0, s16 arg1) // 0x8008D5A0
 {
+#ifdef SH_PC_PORT
+    /* The GL framebuffer never reaches CPU-side VRAM, so the DR_MOVE copy and
+     * StoreImage2 readback can't see what was drawn over the seed. PsyCross
+     * replays the seed pixel through the same OT walk instead, from the seed
+     * packet to the packet where the DR_MOVE would run. The seed itself is
+     * sized 0: at high resolution one PSX pixel of white would show as a
+     * square under the flare. */
+    TILE* seed = (TILE*)GsOUT_PACKET_P;
+    TILE* end  = seed + 1;
+    s32   bucket;
+
+    GsOUT_PACKET_P = (PACKET*)(end + 1);
+    bucket         = (arg0->vz + 2) >> 3;
+    bucket         = (bucket < 6) ? 6 : ((bucket > ORDERING_TABLE_SIZE - 1) ? ORDERING_TABLE_SIZE - 1 : bucket);
+
+    SetTile(end);
+    end->w = 0;
+    end->h = 0;
+    AddPrim(g_OrderingTable0[g_ActiveBufferIdx].org + 5, end);
+
+    if (arg0->vx >= (-g_GameWork.gsScreenWidth >> 1) && (g_GameWork.gsScreenWidth >> 1) >= arg0->vx &&
+        arg0->vy >= (-g_GameWork.gsScreenHeight >> 1) && (g_GameWork.gsScreenHeight >> 1) >= arg0->vy &&
+        arg0->vz >= 0 && arg1 > 0x354)
+    {
+        SetTile(seed);
+        setRGB0(seed, 0xFF, 0xFF, 0xFF);
+        seed->x0 = arg0->vx;
+        seed->y0 = arg0->vy;
+        seed->w  = 0;
+        seed->h  = 0;
+        AddPrim(&g_OrderingTable0[g_ActiveBufferIdx].org[bucket], seed);
+        PsyX_SeedPixelArm(seed, end, arg0->vx, arg0->vy, bucket);
+    }
+    else
+    {
+        PsyX_SeedPixelArm(NULL, end, 0, 0, 0);
+    }
+#else
     RECT      sp10;
     bool      cond;
     DR_MOVE*  packet;
@@ -182,6 +213,7 @@ void func_8008D5A0(VECTOR3* arg0, s16 arg1) // 0x8008D5A0
 
     SetDrawMove(packet, &sp10, (g_ActiveBufferIdx * 8) + 784, 112);
     AddPrim(g_OrderingTable0[g_ActiveBufferIdx].org + 5, packet);
+#endif
 }
 
 void func_8008D78C(void) // 0x8008D78C
@@ -202,13 +234,6 @@ void func_8008D78C(void) // 0x8008D78C
     }
 
     var1 = func_8008D850();
-#ifdef SH_PC_PORT
-    /* var1 is a 0..4096 facing factor on PC (see func_8008D850); scale the
-     * ramp target so off-axis angles dim/shrink the flare progressively the
-     * way the PSX seed-pixel average did, instead of pegging at maximum. */
-    var0 = ((D_800C4818.field_8 * var1) >> 12) - D_800C4818.field_A;
-    var1 = var1 != 0;
-#else
     if (var1 != 0)
     {
         var0 = D_800C4818.field_8 - D_800C4818.field_A;
@@ -217,7 +242,6 @@ void func_8008D78C(void) // 0x8008D78C
     {
         var0 = -D_800C4818.field_A;
     }
-#endif
 
     D_800C4818.field_A += var0 >> 1;
 
@@ -233,72 +257,7 @@ void func_8008D78C(void) // 0x8008D78C
 s32 func_8008D850(void) // 0x8008D850
 {
 #ifdef SH_PC_PORT
-    /* PSX tests flare occlusion by reading back the framebuffer pixels the
-     * DR_MOVE in func_8008D5A0 copied aside (white seed pixel survived ->
-     * light unobstructed). With PSYX_SKIP_FRAMEBUFFER_STORE the GL
-     * framebuffer never reaches CPU-side VRAM, so approximate instead with
-     * a CONTINUOUS facing factor (0..4096): the dominant occluder of the
-     * chest-mounted light is Harry himself, and on PSX the 1x1 seed pixel
-     * flickers in and out as chin/arms/weapon cross it, so the ramped
-     * average sits below maximum except when facing the camera dead-on.
-     * The old binary test pegged the flare at full size/brightness from
-     * any frontal angle. func_8008D78C scales the ramp target by this. */
-    {
-        MATRIX m0;
-        MATRIX m1;
-        s32    deltaZ;
-        s32    stepLen;
-        Vw_WorldScreenMatrixAtPositionGet(&m0,
-            g_WorldEnvWork.field_60.vx,
-            g_WorldEnvWork.field_60.vy,
-            g_WorldEnvWork.field_60.vz);
-        Vw_WorldScreenMatrixAtPositionGet(&m1,
-            g_WorldEnvWork.field_60.vx + ((s32)g_WorldEnvWork.field_58.vx << 2),
-            g_WorldEnvWork.field_60.vy + ((s32)g_WorldEnvWork.field_58.vy << 2),
-            g_WorldEnvWork.field_60.vz + ((s32)g_WorldEnvWork.field_58.vz << 2));
-        deltaZ  = m0.t[2] - m1.t[2]; /* > 0 = beam points toward camera */
-        /* The probe step is (field_58 << 2) in Q12, but deltaZ comes from
-         * Vw_WorldScreenMatrixAtPositionGet whose t[] is Q8 (inputs go through
-         * Q12_TO_Q8), so stepLen must be Q8 too: (<<2)>>4 net = >>2. The old
-         * <<2 left stepLen 16x too large, making the full-intensity knee below
-         * unreachable - the flare lived permanently on the linear cos ramp
-         * capped at half intensity, and its ramp target tracked every
-         * chest-bone wobble instead of pinning at full like the PSX binary
-         * seed-pixel test: the reported flicker/wander. */
-        stepLen = SquareRoot0(((s32)g_WorldEnvWork.field_58.vx * g_WorldEnvWork.field_58.vx) +
-                              ((s32)g_WorldEnvWork.field_58.vy * g_WorldEnvWork.field_58.vy) +
-                              ((s32)g_WorldEnvWork.field_58.vz * g_WorldEnvWork.field_58.vz)) >> 2;
-        if (deltaZ <= 0 || stepLen == 0)
-        {
-            return 0;
-        }
-        /* PSX rendered the full halo+star whenever the chest light faced the
-         * camera (the 1x1 seed pixel survived the readback), i.e. an
-         * effectively binary "frontal -> full" response. Without framebuffer
-         * readback we approximate with the beam-vs-camera-Z cosine.
-         *
-         * The probe offset is 4.0 world units, which is 1024 in the Q8 space
-         * t[] lives in, and stepLen is that same 1024 -- so deltaZ / stepLen is
-         * exactly cos(beam, camera), with no knee needed.
-         *
-         * A `deltaZ *= 8` used to sit here. It was added (eae7e5582) to
-         * compensate for stepLen being 16x too large, which starved the factor
-         * everywhere; 69b58b39b then fixed that unit mismatch at the source but
-         * left the compensation behind, so the factor saturated to full across
-         * cos >= 0.125 -- ~83 of the 90 degrees of the frontal hemisphere. That
-         * pinned field_A at its ceiling permanently: the halo sat at its
-         * maximum 33px/RGB45, and the ray star at RGB 144 instead of the ~11
-         * hardware shows at oblique angles. Measured against a DuckStation
-         * capture at the same 9x scale, our saturated-pixel area was 83x the
-         * reference. The raw cosine restores the smooth fade, and full strength
-         * with the ray star now only arrives as the light turns to face the
-         * camera, which is what hardware does. */
-        if (deltaZ >= stepLen)
-        {
-            return Q12(1.0f);
-        }
-        return (deltaZ << 12) / stepLen;
-    }
+    return PsyX_SeedPixelVisible();
 #else
     s16 rectX;
     RECT rect;

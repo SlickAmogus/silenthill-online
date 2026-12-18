@@ -54,7 +54,7 @@ public partial class Form1
     private RadioButton   _aRadioSimple, _aRadioAdvanced;
     private bool          _simpleLoading;
     private int           _sPresetIdx;
-    private bool          _sDither = true, _sLogging = true, _sWindowed, _sCrt, _sCustomRes;
+    private bool          _sDither = true, _sLogging = true, _sWindowed, _sCrt, _sFace, _sCustomRes;
     private Size          _advSize;
     private Point         _advLangAt;
     private ToolStripMenuItem _bannerMenuAdvanced;
@@ -109,10 +109,11 @@ public partial class Form1
     private static readonly Color SimpleDim  = Color.FromArgb(176, 176, 168);
 
     private Rectangle SimplePresetRect(int i) { return new Rectangle(SimpleLeft - 8, SimpleRowTop + i * SimpleRowH, 420, SimpleRowH - 4); }
-    private static readonly Rectangle SimpleDitherRect  = new Rectangle(SimpleRight, 106, 240, 26);
-    private static readonly Rectangle SimpleLoggingRect = new Rectangle(SimpleRight, 138, 240, 26);
-    private static readonly Rectangle SimpleWindowedRect = new Rectangle(SimpleRight, 170, 240, 26);
-    private static readonly Rectangle SimpleCrtRect      = new Rectangle(SimpleRight, 202, 240, 26);
+    private static readonly Rectangle SimpleDitherRect  = new Rectangle(SimpleRight, 104, 240, 26);
+    private static readonly Rectangle SimpleLoggingRect = new Rectangle(SimpleRight, 132, 240, 26);
+    private static readonly Rectangle SimpleWindowedRect = new Rectangle(SimpleRight, 160, 240, 26);
+    private static readonly Rectangle SimpleCrtRect      = new Rectangle(SimpleRight, 188, 240, 26);
+    private static readonly Rectangle SimpleFaceRect     = new Rectangle(SimpleRight, 216, 240, 26);
     private static readonly Rectangle SimpleModeSimple   = new Rectangle(118, SimpleModeY, 110, 26);
     private static readonly Rectangle SimpleModeAdvanced = new Rectangle(236, SimpleModeY, 150, 26);
     // Top right, away from the update button; placed by its text width when drawn.
@@ -289,6 +290,7 @@ public partial class Form1
         if (SimpleLoggingRect.Contains(p))  return 11;
         if (SimpleWindowedRect.Contains(p)) return 12;
         if (SimpleCrtRect.Contains(p))      return 13;
+        if (SimpleFaceRect.Contains(p))     return 14;
         if (SimpleModeSimple.Contains(p))   return 20;
         if (SimpleModeAdvanced.Contains(p)) return 21;
         if (_sKofiRect.Contains(p))         return 30;
@@ -304,7 +306,16 @@ public partial class Form1
         }
         if (e.Button != MouseButtons.Left) return;
         int hit = SimpleHit(SimpleUnscale(e.Location));
-        if (hit >= 1 && hit <= SimpleCustom) { _sPresetIdx = hit - 1; SimpleApplyPreset(_sPresetIdx); SimpleApplyWindow(); _sCustomRes = SimpleResolutionIsCustom(_sPresetIdx); }
+        if (hit >= 1 && hit <= SimpleCustom)
+        {
+            _sPresetIdx = hit - 1;
+            SimpleApplyPreset(_sPresetIdx);
+            SimpleApplyWindow();
+            _sCustomRes = SimpleResolutionIsCustom(_sPresetIdx);
+            // The preset sets these too; the boxes show what it chose.
+            _sCrt  = config.Get("post_process", "0").Trim() == "1";
+            _sFace = config.Get("chara_face_anim2", "0").Trim() == "1";
+        }
         else if (hit == 10)
         {
             _sDither = !_sDither;
@@ -321,6 +332,8 @@ public partial class Form1
             _sCustomRes = SimpleResolutionIsCustom(_sPresetIdx);
         }
         else if (hit == 13) { _sCrt = !_sCrt; config.Set("post_process", _sCrt ? "1" : "0"); } // 1 = CRT
+        // The presets turn it on from Normal up; changing it keeps the preset.
+        else if (hit == 14) { _sFace = !_sFace; config.Set("chara_face_anim2", _sFace ? "1" : "0"); }
         else if (hit == 21) { SimpleSet(false, true); return; }
         else if (hit == 30) { OpenKofi(); return; }
         else return;
@@ -413,6 +426,9 @@ public partial class Form1
             SimpleMark(g, SimpleCrtRect, false, _sCrt);
             SimpleOutlined(g, Loc.T("CRT Filter"), item, SimpleText,
                            new RectangleF(SimpleCrtRect.X + 28, SimpleCrtRect.Y + 1, 210, 24));
+            SimpleMark(g, SimpleFaceRect, false, _sFace);
+            SimpleOutlined(g, Loc.T("Face Animations"), item, SimpleText,
+                           new RectangleF(SimpleFaceRect.X + 28, SimpleFaceRect.Y + 1, 210, 24));
 
             SimpleOutlined(g, Loc.T("Minimap:"), item, SimpleText, new RectangleF(SimpleRight, 246, 240, 22));
             SimpleOutlined(g, Loc.T("Disc:"), item, SimpleText, new RectangleF(SimpleRight, 308, 240, 22));
@@ -631,6 +647,7 @@ public partial class Form1
             _sLogging   = config.Get("enable_debug_log", "0").Trim() != "0";
             _sWindowed  = config.Get("fullscreen", "0").Trim() == "0";
             _sCrt       = config.Get("post_process", "0").Trim() == "1";
+            _sFace      = config.Get("chara_face_anim2", "0").Trim() == "1";
 
             int mm = ParseIntOr(config.Get("minimap", "0"), 0);
             int mc = ParseIntOr(config.Get("minimap_corner", "0"), 0);

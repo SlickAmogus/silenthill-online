@@ -427,7 +427,8 @@ void InGame_SimAndDraw(void)
 
     Screen_CutsceneCameraStateUpdate();
 #ifdef SH_PC_PORT
-    { extern int g_PcSimOnly; extern void Pc_CrosshairDraw(void); if (!g_PcSimOnly) Pc_CrosshairDraw(); }
+    { extern int g_PcSimOnly; extern void Pc_CrosshairDraw(void); extern void Pc_AmmoCounterDraw(void);
+      if (!g_PcSimOnly) { Pc_CrosshairDraw(); Pc_AmmoCounterDraw(); } }
 #endif
     Bgm_TrackUpdate(false);
     Demo_DemoRandSeedRestore();

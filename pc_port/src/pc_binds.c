@@ -59,6 +59,10 @@ static const struct
 } s_builtins[] = {
     { "NEXTGUN", "Next Gun" },
     { "NEXTMELEE", "Next Melee Weapon" },
+    { "NEXTWEAPON", "Next Weapon" },
+    { "PREVWEAPON", "Previous Weapon" },
+    { "PREVGUN", "Previous Gun" },
+    { "PREVMELEE", "Previous Melee Weapon" },
 };
 #define BUILTIN_COUNT ((int)(sizeof(s_builtins) / sizeof(s_builtins[0])))
 
@@ -439,7 +443,7 @@ void PcBinds_CmdBind(const char* arg)
         {
             extern int g_PcAllowDebugControls;
             if (!g_PcAllowDebugControls)
-                Pc_Console_Print("(only nextgun / nextmelee run: allow_debug_controls is off)");
+                Pc_Console_Print("(only the weapon commands run: allow_debug_controls is off)");
         }
         return;
     }

@@ -375,7 +375,8 @@ void Pc_CycleWeapons(void)
     }
 }
 
-/* nextgun / nextmelee: the next owned weapon of one kind.
+/* nextgun / nextmelee / nextweapon and their prev* pairs: the next or
+ * previous owned weapon of one kind, or of either (melee first, then guns).
  *
  * Unlike Cycle Weapons this also works with the weapon raised, and shows it
  * happening. The equip itself is only safe with the arms down (it reloads the
@@ -385,6 +386,7 @@ void Pc_CycleWeapons(void)
  * so the new weapon is seen raised and lowered. The game's own aim animation
  * is the animation. */
 enum { NW_IDLE, NW_LOWER, NW_SHOW };
+enum { PC_NW_MELEE, PC_NW_GUNS, PC_NW_ALL };
 #define NW_LOWER_MAX 90 /* frames to wait for the arms to come down */
 #define NW_SHOW_LEN  14 /* frames of fed-in aim after an unraised swap */
 
@@ -392,20 +394,24 @@ static int s_nwPhase;
 static int s_nwFrames;
 static u8  s_nwTarget;
 
-static u8 Pc_NextWeaponOfKind(int guns)
+static u8 Pc_NextWeaponOfKind(int kind, int dir)
 {
-    static const u8 gunOrder[]   = { InvItemId_Handgun, InvItemId_Shotgun, InvItemId_HuntingRifle, InvItemId_HyperBlaster };
-    static const u8 meleeOrder[] = { InvItemId_KitchenKnife, InvItemId_SteelPipe, InvItemId_Hammer, InvItemId_Axe,
-                                     InvItemId_Chainsaw, InvItemId_Katana, InvItemId_RockDrill };
-    const u8* order = guns ? gunOrder : meleeOrder;
-    const s32 n     = guns ? (s32)sizeof(gunOrder) : (s32)sizeof(meleeOrder);
+    /* Melee then guns, so "all" is the two lists end to end. */
+    static const u8 allOrder[] = { InvItemId_KitchenKnife, InvItemId_SteelPipe, InvItemId_Hammer, InvItemId_Axe,
+                                   InvItemId_Chainsaw, InvItemId_Katana, InvItemId_RockDrill,
+                                   InvItemId_Handgun, InvItemId_Shotgun, InvItemId_HuntingRifle, InvItemId_HyperBlaster };
+    const u8* order = (kind == PC_NW_GUNS) ? allOrder + 7 : allOrder;
+    const s32 n     = (kind == PC_NW_GUNS) ? 4 : ((kind == PC_NW_MELEE) ? 7 : (s32)sizeof(allOrder));
     s32       cur   = -1, i, k;
 
     for (i = 0; i < n; i++)
         if (order[i] == g_SavegamePtr->equippedWeapon) { cur = i; break; }
+    /* Nothing of this kind held: next starts at the first, prev at the last. */
+    if (cur < 0 && dir < 0)
+        cur = 0;
     for (k = 1; k <= n; k++)
     {
-        const u8 id = order[(cur + k + n) % n];
+        const u8 id = order[(((cur + dir * k) % n) + n) % n];
 
         if (id != g_SavegamePtr->equippedWeapon && Pc_FindItemSlot(id) != NO_VALUE)
             return id;
@@ -414,7 +420,7 @@ static u8 Pc_NextWeaponOfKind(int guns)
 }
 
 /* NULL when the switch is under way, else why not, for the console. */
-const char* Pc_NextWeaponRequest(int guns)
+const char* Pc_NextWeaponRequest(int kind, int dir)
 {
     u8 id;
 
@@ -423,9 +429,9 @@ const char* Pc_NextWeaponRequest(int guns)
         return "not now";
     if (s_nwPhase != NW_IDLE)
         return NULL;
-    id = Pc_NextWeaponOfKind(guns);
+    id = Pc_NextWeaponOfKind(kind, dir);
     if (id == 0)
-        return guns ? "no other gun" : "no other melee weapon";
+        return kind == PC_NW_GUNS ? "no other gun" : (kind == PC_NW_MELEE ? "no other melee weapon" : "no other weapon");
     s_nwTarget = id;
     s_nwPhase  = NW_LOWER;
     s_nwFrames = 0;

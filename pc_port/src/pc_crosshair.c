@@ -19,6 +19,8 @@
 
 #include "bodyprog/screen/screen_data.h"
 #include "bodyprog/screen/screen_draw.h"
+#include "bodyprog/text/text_draw.h"
+#include <stdio.h>
 
 enum { CH_CROSS = 0, CH_DOT = 1, CH_CIRCLE = 2, CH_DASH = 3 };
 
@@ -189,4 +191,42 @@ void Pc_CrosshairDraw(void)
     for (i = 0; i < n; i++)
         AddPrim(ot, &p[i]);
     AddPrim(ot, &s_drMode[buf]); /* set ABR=0 (translucent) before the shapes draw */
+}
+
+/* Ammo counter: "loaded/spare" for the gun being aimed, in the game's own
+ * 12x16 font, at the bottom-right of the visible frame. Hor+ shows more width
+ * than the PSX frame; strings there keep square units, about 224 of them from
+ * the top of the screen to the bottom (measured at 16:9), so the corner is
+ * half the window's aspect times that height from the centre. The HyperBlaster
+ * uses no ammo and gets no counter. */
+void Pc_AmmoCounterDraw(void)
+{
+    extern int  g_PcHorPlusEnabled;
+    extern void PsyX_GetScreenSize(int* w, int* h);
+    extern int  Pc_LangMenuTextWidth(const char* str);
+    char        buf[16];
+    s32         halfW = SCREEN_WIDTH / 2;
+    s32         w, n;
+    int         sw, sh;
+
+    if (!g_PcConfig.ammoCounter) return;
+    if (g_GameWork.gameState != GameState_InGame || g_SysWork.sysState != SysState_Gameplay) return;
+    if (!g_SysWork.playerCombat.isAiming) return;
+    if (g_SysWork.playerCombat.weaponAttack < WEAPON_ATTACK(EquippedWeaponId_Handgun, AttackInputType_Tap)) return;
+    if (g_SysWork.playerCombat.weaponAttack == WEAPON_ATTACK(EquippedWeaponId_HyperBlaster, AttackInputType_Tap)) return;
+
+    PsyX_GetScreenSize(&sw, &sh);
+    if (g_PcHorPlusEnabled && sh > 0)
+    {
+        halfW = (s32)(112.0f * (float)sw / (float)sh + 0.5f);
+        if (halfW > 512) halfW = 512;
+        if (halfW < SCREEN_WIDTH / 2) halfW = SCREEN_WIDTH / 2;
+    }
+
+    n = snprintf(buf, sizeof(buf), "%d/%d", g_SysWork.playerCombat.currentWeaponAmmo,
+                 g_SysWork.playerCombat.totalWeaponAmmo);
+    w = Pc_LangMenuTextWidth(buf);
+    /* Gfx_StringSetPosition measures from the PSX frame's left and top edges. */
+    Gfx_StringSetPosition(SCREEN_WIDTH / 2 + halfW - 14 - w, 196);
+    Gfx_StringDraw(buf, n);
 }
