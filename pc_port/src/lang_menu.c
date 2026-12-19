@@ -467,6 +467,21 @@ static const s_MenuTranslation s_MenuTr[] = {
     { "Quick_Options",   { "Schnellmen\xFC",                "Menu_rapide",                      "Opc._r\xE1pidas",            "Opzioni_rapide"          } },
     { "Quick_Save",      { "Schnellspeich.",                "Sauv._rapide",                     "Guardado_r\xE1p.",           "Salv._rapido"            } },
     { "Quick_Load",      { "Schnellladen",                  "Charg._rapide",                    "Carga_r\xE1pida",            "Caric._rapido"           } },
+
+    /* --- Newer PC Options rows --- */
+    { "AO_Strength", { "AO-St\xE4rke", "Force_AO", "Fuerza_AO", "Intensit\xE0_AO" } },
+    { "Ambient_Occlusion", { "Umgebungsverdeckung", "Occlusion_ambiante", "Oclusi\xF3n_ambiental", "Occlusione_ambientale" } },
+    { "Bounce_Light", { "Indirektes_Licht", "Lumi\xE8re_indirecte", "Luz_rebotada", "Luce_indiretta" } },
+    { "Bounce_Strength", { "St\xE4rke_indirekt", "Force_indirecte", "Fuerza_de_rebote", "Intensit\xE0_indiretta" } },
+    { "Character_Customization", { "Figuren_anpassen", "Personnages", "Personajes", "Personaggi" } },
+    { "Dithering", { "Dithering", "Tramage", "Tramado", "Dithering" } },
+    { "Quality", { "Qualit\xE4t", "Qualit\xE9", "Calidad", "Qualit\xE0" } },
+    { "RT_Quality", { "RT-Qualit\xE4t", "Qualit\xE9_RT", "Calidad_RT", "Qualit\xE0_RT" } },
+    { "RT_Reflections", { "RT-Reflexionen", "Reflets_RT", "Reflejos_RT", "Riflessi_RT" } },
+    { "RT_Shadows", { "RT-Schatten", "Ombres_RT", "Sombras_RT", "Ombre_RT" } },
+    { "Ray_Tracing", { "Raytracing", "Ray_tracing", "Trazado_de_rayos", "Ray_tracing" } },
+    { "Render_Scale", { "Renderskalierung", "\xC9" "chelle_de_rendu", "Escala_de_render", "Scala_di_render" } },
+    { "Set_Up_QoL_Mods", { "QoL-Mods_einrichten", "Mods_QoL", "Configurar_mods_QoL", "Configura_mod_QoL" } },
 };
 
 int g_PcLangMenuVerbatim = 0;

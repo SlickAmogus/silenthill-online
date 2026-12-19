@@ -10,6 +10,7 @@
 #include "bodyprog/bodyprog.h"
 #include "pc_config.h"
 #include "sh_log.h"
+#include "pc_big_lm.h" /* Pc_LooseFOpen */
 
 /* The three title screens, and why this is not just a file name.
  *
@@ -104,7 +105,7 @@ static int UploadTim(void* data)
 
 static int UploadTitleFile(const char* path)
 {
-    FILE* f = fopen(path, "rb");
+    FILE* f = Pc_LooseFOpen(path, "rb"); /* a language pack may bring its own */
     long  size;
     void* buf;
     int   ok;

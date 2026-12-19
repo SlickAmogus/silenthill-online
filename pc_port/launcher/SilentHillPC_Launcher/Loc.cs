@@ -225,7 +225,7 @@ namespace SilentHillPC_Launcher
         /// changes only what is painted. Every combo on the form is
         /// DropDownList, so this covers the closed box as well as the open list.
         /// </summary>
-        public static void LocalizeItems(ComboBox cb, Func<string, string> translate = null)
+        public static void LocalizeItems(ComboBox cb, Func<string, string> translate = null, Func<string, string> closedText = null)
         {
             if (cb == null) return;
             if (translate == null) translate = T;
@@ -235,7 +235,9 @@ namespace SilentHillPC_Launcher
                 e.DrawBackground();
                 if (e.Index >= 0 && e.Index < cb.Items.Count)
                 {
-                    var text = translate(Convert.ToString(cb.Items[e.Index]));
+                    var item = Convert.ToString(cb.Items[e.Index]);
+                    var text = (closedText != null && (e.State & DrawItemState.ComboBoxEdit) != 0)
+                               ? closedText(item) : translate(item);
                     TextRenderer.DrawText(e.Graphics, text, e.Font ?? cb.Font, e.Bounds,
                         e.ForeColor,
                         TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
