@@ -1292,7 +1292,7 @@ public class ControlsForm : Form
         }
         chk2dControls.Checked = config.Get("control_2d", "0") == "1";
         chkAimAssist.Checked = config.Get("aim_assist", "1") == "1";
-        chkButtonSprint.Checked = config.Get("altcam_button_sprint", "0") == "1";
+        chkButtonSprint.Checked = config.Get("altcam_button_sprint", "1") == "1";
         chkTpsCameraCollision.Checked = config.Get("tps_camera_collision", "1") == "1";
         chkDisableDpad.Checked = config.Get("disable_dpad_movement", "0") == "1";
         numMouseSens.Value = ClampSens(config.Get("mouse_sensitivity", "1.0"));
