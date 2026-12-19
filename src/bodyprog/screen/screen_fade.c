@@ -115,6 +115,29 @@ void Screen_FadeDrawModeSet(DR_MODE* drMode) // 0x800325A4
 #endif
 }
 
+#ifdef SH_PC_PORT
+/* How much of the picture the fade quad covers this frame, 0 to 1, for what
+ * the port draws over the finished frame (the mouse pointer, run-time text,
+ * the character preview): the quad is in the frame, so they need telling. */
+float Pc_ScreenFadeAmount(void)
+{
+    if (g_Screen_FadeStatus == SCREEN_FADE_STATUS(ScreenFadeState_None, false) ||
+        g_Screen_FadeStatus == SCREEN_FADE_STATUS(ScreenFadeState_Reset, false))
+    {
+        return 0.0f;
+    }
+    if (g_ScreenFadeProgress <= 0)
+    {
+        return 0.0f;
+    }
+    if (g_ScreenFadeProgress >= Q12(1.0f))
+    {
+        return 1.0f;
+    }
+    return (float)g_ScreenFadeProgress / (float)Q12(1.0f);
+}
+#endif
+
 q19_12 Screen_FadeInProgressGet(void) // 0x800325F8
 {
     return Q12(1.0f) - g_PrevScreenFadeProgress;

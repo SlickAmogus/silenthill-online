@@ -2101,7 +2101,7 @@ void SaveScreen_LogicUpdate(void) // 0x801E649C
         {
             if (gameStateSteps == 0 && g_MemCard_TotalElementsCount > 0)
             {
-                int wheel   = Pc_MouseCursor_WheelStep();
+                int wheel   = Pc_MouseCursor_WheelNotches();
                 s32 hitSlot = (mx >= 153) ? 1 : 0;
                 s32 visRow  = -1;
                 s32 i;

@@ -188,6 +188,8 @@ unsigned int HiresOverride_PieceLookup(int setIdx, int u0, int v0, int u1, int v
 int          HiresOverride_PoolSlotPieceSet(int clutWord);
 /* Texture tool swaps: a pool row drawn from a texture the tool made. */
 int            HiresOverride_ToolSwapCount(void);
+int            HiresOverride_ToolHideActive(int x, int y, int w, int h);
+int            HiresOverride_ToolHideToggle(int x, int y, int w, int h);
 int            HiresOverride_ToolSwapActive(int slotId, int row);
 void           HiresOverride_ToolSwapClear(int slotId, int row);
 int            HiresOverride_ToolSwapSet(int slotId, int row, const unsigned char* rgba, int w, int h);

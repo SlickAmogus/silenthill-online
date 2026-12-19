@@ -63,6 +63,9 @@ typedef struct {
     unsigned        gen;
     unsigned int    queued;  /* rows sitting in the ring, not yet serviced */
     unsigned int    done;    /* rows resolved: composed, or confirmed no match */
+    /* Held for the texture tool alone: a loose replacement owns the slot, and
+     * a pack composing over it would undo the modder's file. */
+    int             toolOnly;
     char            name[16];
 } LazySlot;
 
@@ -514,7 +517,7 @@ void TexPackLazy_NoteWanted(int slotId, int row)
      * failure the exact-bytes bookkeeping above exists to prevent. It is also
      * cheaper on the per-prim path (no global load). */
     s = &g_slots[slotId];
-    if (s->pixels == NULL || row >= s->rows) return;
+    if (s->pixels == NULL || row >= s->rows || s->toolOnly) return;
 
     m = 1u << row;
     if ((s->queued | s->done) & m) return;
@@ -762,10 +765,18 @@ int TexPackLazy_PackCoversRect(int slotId, int row, int x0, int y0, int x1, int 
     if (slotId < 0 || slotId >= HIRES_POOL_SLOT_MAX)
         return 0;
     s = &g_slots[slotId];
-    if (s->pixels == NULL || s->clut == NULL || row < 0 || row >= s->rows)
+    if (s->pixels == NULL || s->clut == NULL || row < 0 || row >= s->rows || s->toolOnly)
         return 0;
     return TexPack_CoversRect(s->pixels, s->w16, s->h, s->clut + (size_t)row * (size_t)s->clutW, s->clutW, s->bpp,
                               x0, y0, x1, y1);
+}
+
+void TexPackLazy_MarkToolOnly(int slotId)
+{
+    if (slotId >= 0 && slotId < HIRES_POOL_SLOT_MAX && g_slots[slotId].pixels != NULL)
+    {
+        g_slots[slotId].toolOnly = 1;
+    }
 }
 
 const char* TexPackLazy_SlotName(int slotId)

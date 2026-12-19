@@ -367,7 +367,8 @@ static void cp_gl_init(void)
         "#endif\n"
         "varying vec2 v_uv;\n"
         "uniform sampler2D u_tex;\n"
-        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }\n";
+        "uniform float u_fade;\n"
+        "void main() { vec4 c = texture2D(u_tex, v_uv); gl_FragColor = vec4(c.rgb, c.a * u_fade); }\n";
     GLint  prevProg = 0, prevVao = 0, prevBuf = 0, prevFbo = 0, prevTex = 0, prevRb = 0;
     GLenum status;
 
@@ -856,6 +857,10 @@ void Pc_CharaPreview_Draw(void)
         }
 
         glUseProgram(s_quadProg);
+        {
+            extern float Pc_ScreenFadeAmount(void);
+            glUniform1f(glGetUniformLocation(s_quadProg, "u_fade"), 1.0f - Pc_ScreenFadeAmount());
+        }
         glBindVertexArray(s_quadVao);
         glBindBuffer(GL_ARRAY_BUFFER, s_quadVbo);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(q), q);

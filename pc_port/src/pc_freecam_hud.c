@@ -186,7 +186,7 @@ void Pc_FreeCamHud_Preload(void)
 
 #define FCH_ROWS 9
 /* The texture tool's panel lists more: what the surface is, then its keys. */
-#define FCH_MARK_ROWS 16
+#define FCH_MARK_ROWS 24
 
 /* Rows are "key\tdescription"; the key column is right-aligned so the
  * descriptions line up. White glyphs, dark outline, straight alpha. */

@@ -693,8 +693,8 @@ void Pc_HealFlashUpdate(void)
 
     setDrawTPage(&s_tp[buf], 0, 1, getTPageN(0, 1, 0, 0)); /* abr=1 = additive */
 
-    AddPrim(&g_OtTags0[buf][4], &s_tile[buf]);
-    AddPrim(&g_OtTags0[buf][4], &s_tp[buf]);
+    AddPrim(&g_OtTags0[buf][6], &s_tile[buf]);
+    AddPrim(&g_OtTags0[buf][6], &s_tp[buf]);
 }
 
 /* Low-health glow: a slow red pulse breathing in from the screen edges while
@@ -789,11 +789,11 @@ void Pc_LowHealthGlowUpdate(void)
                 setRGB0(q, 0, 0, 0); setRGB1(q, (u8)r, 0, 0); setRGB2(q, 0, 0, 0); setRGB3(q, (u8)r, 0, 0);
                 break;
         }
-        AddPrim(&g_OtTags0[buf][4], q);
+        AddPrim(&g_OtTags0[buf][6], q);
     }
     /* Added last so it is drawn first: additive blend for the bands above. */
     setDrawTPage(&s_tp[buf], 0, 1, getTPageN(0, 1, 0, 0));
-    AddPrim(&g_OtTags0[buf][4], &s_tp[buf]);
+    AddPrim(&g_OtTags0[buf][6], &s_tp[buf]);
 
     #undef GLOW_HP_MAX
     #undef GLOW_PERIOD

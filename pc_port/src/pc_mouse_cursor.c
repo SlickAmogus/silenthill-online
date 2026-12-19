@@ -103,7 +103,6 @@ static int   s_touchClickEdge;
 static int   s_wheelStep;    /* +1/-1 on a new wheel notch this frame, else 0 */
 static int   s_wheelNotches; /* every notch this frame, signed */
 static int   s_prevWheelTotal;
-static int   s_prevWheelUp, s_prevWheelDown;
 /* Presents left that still draw the pointer since a screen last asked for it.
  * More than one: a slow frame (the browser, mostly) presents again before the
  * game has run its draw, and a request good for one present only blinked the
@@ -556,21 +555,18 @@ void Pc_MouseCursor_FrameUpdate(void)
         return;
     }
 
-    /* Wheel: PsyX latches each notch as a 2-frame countdown; a fresh notch is a
-     * rise back to 2 (prev<2). Two notches in one frame collapse to one step. */
+    /* Wheel: a step is the sign of the notches counted since last frame.
+     * Edge-detecting PsyX's 2-frame wheel latch instead missed notches: the
+     * latch is set when events are polled and decayed in PsyX_EndScene, and
+     * whenever the poll landed before EndScene in the same frame, this update
+     * only ever saw it at 1, so the notch never became a step. Two notches in
+     * one frame still collapse to one step; WheelNotches has the count. */
     {
-        extern int g_PsyX_WheelUpFrames, g_PsyX_WheelDownFrames;
         extern int g_PsyX_WheelTotal;
 
         s_wheelNotches   = g_PsyX_WheelTotal - s_prevWheelTotal;
         s_prevWheelTotal = g_PsyX_WheelTotal;
-        s_wheelStep = 0;
-        if (g_PsyX_WheelUpFrames == 2 && s_prevWheelUp < 2)
-            s_wheelStep = 1;
-        else if (g_PsyX_WheelDownFrames == 2 && s_prevWheelDown < 2)
-            s_wheelStep = -1;
-        s_prevWheelUp   = g_PsyX_WheelUpFrames;
-        s_prevWheelDown = g_PsyX_WheelDownFrames;
+        s_wheelStep      = (s_wheelNotches > 0) ? 1 : (s_wheelNotches < 0) ? -1 : 0;
     }
 
     btn         = SDL_GetMouseState(&mx, &my);
@@ -837,7 +833,8 @@ static void Mc_GlInit(void)
         "#endif\n"
         "varying vec2 v_uv;\n"
         "uniform sampler2D u_tex;\n"
-        "void main() { gl_FragColor = texture2D(u_tex, v_uv); }\n";
+        "uniform float u_fade;\n"
+        "void main() { vec4 c = texture2D(u_tex, v_uv); gl_FragColor = vec4(c.rgb, c.a * u_fade); }\n";
     static const float quad[6][4] = {
         { -1.0f,  1.0f, 0.0f, 0.0f }, { -1.0f, -1.0f, 0.0f, 1.0f }, {  1.0f,  1.0f, 1.0f, 0.0f },
         {  1.0f,  1.0f, 1.0f, 0.0f }, { -1.0f, -1.0f, 0.0f, 1.0f }, {  1.0f, -1.0f, 1.0f, 1.0f },
@@ -981,6 +978,12 @@ void Pc_MouseCursor_GlDraw(void)
     glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(s_glProg);
+    {
+        /* The pointer is over the frame, not in it: it goes with the screen
+         * when the game fades, as everything in the frame does. */
+        extern float Pc_ScreenFadeAmount(void);
+        glUniform1f(glGetUniformLocation(s_glProg, "u_fade"), 1.0f - Pc_ScreenFadeAmount());
+    }
     glBindVertexArray(s_glVao);
     glBindTexture(GL_TEXTURE_2D, s_glTex);
     glDrawArrays(GL_TRIANGLES, 0, 6);
