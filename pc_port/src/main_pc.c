@@ -2271,8 +2271,36 @@ int main(int argc, char* argv[])
             extern void DbgOverlay_BootMessage(const char* line);
             if (g_grActiveBackend == PSYX_BACKEND_GL)
             {
-                DbgOverlay_BootMessage("Preparing ray tracing...");
-                GR_RtWarmUp();
+                /* The driver keeps the compiled shaders, so only the first
+                 * start on a new build or driver has anything to wait for;
+                 * the message stayed up for half a second on every launch.
+                 * The stamp records the build and driver the last warm-up
+                 * ran on. */
+                #include "sh_build_info.h"
+                static const char* const kRtStamp = "rt_ready.stamp";
+                const char* rend = (const char*)glGetString(GL_RENDERER);
+                const char* ver  = (const char*)glGetString(GL_VERSION);
+                char        key[512], prev[512] = {0};
+                FILE*       sf;
+                snprintf(key, sizeof(key), "%s|%s|%s", SH_BUILD_GIT_HASH, rend ? rend : "", ver ? ver : "");
+                sf = fopen(kRtStamp, "rb");
+                if (sf != NULL)
+                {
+                    size_t n = fread(prev, 1, sizeof(prev) - 1, sf);
+                    prev[n] = 0;
+                    fclose(sf);
+                }
+                if (strcmp(prev, key) != 0)
+                    DbgOverlay_BootMessage("Preparing ray tracing...");
+                if (GR_RtWarmUp() && strcmp(prev, key) != 0)
+                {
+                    sf = fopen(kRtStamp, "wb");
+                    if (sf != NULL)
+                    {
+                        fputs(key, sf);
+                        fclose(sf);
+                    }
+                }
             }
         }
         {

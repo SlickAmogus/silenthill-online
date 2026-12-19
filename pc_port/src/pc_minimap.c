@@ -616,7 +616,8 @@ void Pc_MinimapUpdate(void)
     mm_map_load_tick(mm_effective_map_idx());
 
     buf   = g_ActiveBufferIdx;
-    ot    = &g_OtTags0[buf][4];
+    /* Slot 6, under the screen fade in slot 5 (see pc_crosshair.c). */
+    ot    = &g_OtTags0[buf][6];
     round = (minimapMode == 2); /* 1 = square, 2 = circle */
 
     /* --- corner placement ---

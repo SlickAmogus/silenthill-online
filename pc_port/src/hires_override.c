@@ -1779,7 +1779,53 @@ static const ToolSwap* tool_swap_find(int slotId, int row)
     return NULL;
 }
 
-int HiresOverride_ToolSwapCount(void) { return g_toolSwapCount; }
+/* Replacements keyed by VRAM rectangle have no pool row to swap: the texture
+ * tool shows their original by hiding the replacement, and the prim draws the
+ * disc art the load put in VRAM under it. */
+#define TOOL_HIDE_MAX 16
+static int g_toolHide[TOOL_HIDE_MAX][4];
+static int g_toolHideCount = 0;
+
+static int tool_hide_find(int x, int y, int w, int h)
+{
+    int i;
+
+    for (i = 0; i < g_toolHideCount; i++)
+    {
+        if (x < g_toolHide[i][0] + g_toolHide[i][2] && g_toolHide[i][0] < x + w &&
+            y < g_toolHide[i][1] + g_toolHide[i][3] && g_toolHide[i][1] < y + h)
+            return i;
+    }
+    return -1;
+}
+
+int HiresOverride_ToolHideActive(int x, int y, int w, int h)
+{
+    return tool_hide_find(x, y, w, h) >= 0;
+}
+
+/* Hides the replacements over the rectangle, or shows them again; 1 when hidden now. */
+int HiresOverride_ToolHideToggle(int x, int y, int w, int h)
+{
+    const int i = tool_hide_find(x, y, w, h);
+
+    if (i >= 0)
+    {
+        memmove(&g_toolHide[i], &g_toolHide[i + 1], sizeof(g_toolHide[0]) * (size_t)(g_toolHideCount - i - 1));
+        g_toolHideCount--;
+        return 0;
+    }
+    if (g_toolHideCount >= TOOL_HIDE_MAX)
+        return -1;
+    g_toolHide[g_toolHideCount][0] = x;
+    g_toolHide[g_toolHideCount][1] = y;
+    g_toolHide[g_toolHideCount][2] = w;
+    g_toolHide[g_toolHideCount][3] = h;
+    g_toolHideCount++;
+    return 1;
+}
+
+int HiresOverride_ToolSwapCount(void) { return g_toolSwapCount + g_toolHideCount; }
 
 int HiresOverride_ToolSwapActive(int slotId, int row)
 {
@@ -1790,6 +1836,9 @@ int HiresOverride_ToolSwapActive(int slotId, int row)
 void HiresOverride_ToolSwapClear(int slotId, int row)
 {
     int i;
+
+    if (slotId < 0 && row < 0)
+        g_toolHideCount = 0;
 
     for (i = g_toolSwapCount - 1; i >= 0; i--)
     {
@@ -2781,6 +2830,10 @@ unsigned int HiresOverride_LookupByTpageClut(int tpage, int clut,
             s_memo[m].idx = hit;
         }
     }
+
+    if (hit >= 0 && g_toolHideCount > 0 &&
+        tool_hide_find(g_entries[hit].vramX, g_entries[hit].vramY, g_entries[hit].vramW, g_entries[hit].vramH) >= 0)
+        hit = -1;
 
     if (hit >= 0)
     {
