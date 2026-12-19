@@ -445,6 +445,9 @@ public partial class Form1 : Form
                         if (code != null && name != null) break;
                     }
 
+                    // The pt pack is Brazilian Portuguese; its in-game label stays as it is.
+                    if (string.Equals(code, "pt", StringComparison.OrdinalIgnoreCase))
+                        name = "Portuguese (Brazil)";
                     if (!string.IsNullOrEmpty(code))
                         Add(string.IsNullOrEmpty(name) ? code : name, code);
                 }
@@ -480,9 +483,10 @@ public partial class Form1 : Form
         _rtLoading = true;
         Loc.LocalizeItems(comboRayTracing);
         _fogLoading = true;
-        Loc.LocalizeItems(comboFog);
+        Loc.LocalizeItems(comboFog, item => FogChoiceText("fog|", item), item => FogChoiceText("fogshort|", item));
         _fogLoading = false;
         _rtLoading = false;
+        LayoutFogRow();
         Loc.LocalizeItems(comboRender);
         Loc.LocalizeItems(comboMinimap);
         Loc.LocalizeItems(comboDisc);
@@ -493,6 +497,36 @@ public partial class Form1 : Form
             int sep = item.IndexOf("  -  ", StringComparison.Ordinal);
             return sep < 0 ? Loc.T(item) : item.Substring(0, sep + 5) + Loc.T(item.Substring(sep + 5));
         });
+    }
+
+    private int _fogComboHome = -1;
+
+    // "Original" is already in the table as the original audio, so the fog
+    // choices are looked up under their own keys; English short forms are here.
+    private static string FogChoiceText(string prefix, string item)
+    {
+        string k = prefix + item, t = Loc.T(k);
+        if (t != k) return t;
+        if (prefix == "fogshort|")
+            return item == "Volumetric + Original" ? "Vol. + Original" : FogChoiceText("fog|", item);
+        return item;
+    }
+
+    /// <summary>
+    /// Far View sits at the right end of the Fog row with its box after the
+    /// words, ending where the Ray Tracing dropdown above ends; the Fog dropdown
+    /// takes what is left, whatever length the translation gives the checkbox.
+    /// </summary>
+    private void LayoutFogRow()
+    {
+        if (_fogComboHome < 0) _fogComboHome = comboFog.Left;
+        int labelEnd = lblFogMode.Left + TextRenderer.MeasureText(lblFogMode.Text, lblFogMode.Font).Width + 4;
+        comboFog.Left = Math.Max(_fogComboHome, labelEnd);
+        chkWorldVis.CheckAlign = ContentAlignment.MiddleRight;
+        chkWorldVis.TextAlign  = ContentAlignment.MiddleLeft;
+        chkWorldVis.AutoSize   = true;
+        chkWorldVis.Left       = comboRayTracing.Right - chkWorldVis.PreferredSize.Width;
+        comboFog.Width         = Math.Max(60, chkWorldVis.Left - 6 - comboFog.Left);
     }
 
     private readonly Dictionary<Label, int> _labelHome = new Dictionary<Label, int>();
@@ -534,6 +568,7 @@ public partial class Form1 : Form
     private void OnLanguageChanged()
     {
         Loc.Apply(this);
+        LayoutFogRow();
         SetupTooltips();
         foreach (var kv in _dynText) kv.Key.Text = kv.Value();
         UpdateDiscUi();
@@ -1127,15 +1162,15 @@ public partial class Form1 : Form
         const string fogTip =
             "Original: the game's own fog.\n" +
             "Volumetric + Original: a volumetric haze on top of the game's fog, so the\n" +
-            "distance still fades out as in the original. Turns Vis off.\n" +
+            "distance still fades out as in the original. Turns Far View off.\n" +
             "Volumetric: the volumetric fog replaces the game's fog by day and the whole\n" +
-            "town is drawn behind it. Turns Vis on.\n" +
+            "town is drawn behind it. Turns Far View on.\n" +
             "Fog strength, volumetric intensity and night fog can be fine-tuned in game\n" +
             "(F10 quick menu).";
         Set(lblFogMode, fogTip);
         Set(comboFog,   fogTip);
         const string visTip =
-            "World Visibility: draw the whole town out to the horizon instead of stopping\n" +
+            "Far View (World Visibility): draw the whole town out to the horizon instead of stopping\n" +
             "where the fog hides it, so the world beyond the fog is really there.\n" +
             "On with Volumetric, off with Volumetric + Original.\n" +
             "How far it reaches (Full or a set distance) can be changed in game\n" +
@@ -1870,12 +1905,12 @@ public partial class Form1 : Form
     // Dropdown index -> audio_output config id (matches the game's parser).
     private static readonly string[] AudioOutputIds = { "auto", "stereo", "quad", "51", "71", "hrtf" };
 
-    /* Fog dropdown and Vis (world_visibility). The game decides whether the
+    /* Fog dropdown and Far View (world_visibility). The game decides whether the
      * volumetric fog replaces its own outdoors by day from World Visibility
      * (pc_volfog.c takeover): with the town drawn out to the horizon it does,
      * without it the two are layered so the distance still fades. So the two
-     * controls move together: Volumetric means Vis on, Volumetric + Original
-     * means Vis off. Only with Original does Vis stand alone. */
+     * controls move together: Volumetric means Far View on, Volumetric + Original
+     * means Far View off. Only with Original does Far View stand alone. */
     private const int FogOrig = 0, FogVolOrig = 1, FogVol = 2;
     private bool _fogLoading, _fogTouched, _visTouched;
 

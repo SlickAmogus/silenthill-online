@@ -807,7 +807,7 @@ partial class Form1
             // comboFog
             // 
             this.comboFog.DropDownStyle = System.Windows.Forms.ComboBoxStyle.DropDownList;
-            this.comboFog.DropDownWidth = 150;
+            this.comboFog.DropDownWidth = 180;
             this.comboFog.FormattingEnabled = true;
             this.comboFog.Items.AddRange(new object[] {
             "Original",
@@ -825,7 +825,7 @@ partial class Form1
             this.chkWorldVis.Name = "chkWorldVis";
             this.chkWorldVis.Size = new System.Drawing.Size(42, 17);
             this.chkWorldVis.TabIndex = 128;
-            this.chkWorldVis.Text = "Vis";
+            this.chkWorldVis.Text = "Far View:";
             this.chkWorldVis.UseVisualStyleBackColor = true;
             // 
             // audioLabel

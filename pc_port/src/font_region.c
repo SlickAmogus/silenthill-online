@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include "lang_ru.h"
 #include "lang_ar.h"
+#include "lang_pack.h"
 #include "pc_title_style.h"
 
 #include <string.h> /* memcpy */
@@ -2084,6 +2085,20 @@ void Font_DefaultFaceRefresh(int force)
     SH_LOG("[FONT] built-in font %s", FontFaceWanted() ? "switched on" : "switched off");
 }
 
+/* A pack that brings its own face (!ttf) draws the Cyrillic grid from it; the
+ * Arabic pack reuses that grid for its glyph forms, and must not take over
+ * russian.ttf from the Russian pack. */
+static const char* FontRuTtfPath(void)
+{
+    static char path[96];
+    const char* own = Pc_LangPackTtf();
+
+    if (own == NULL)
+        return RU_TTF_PATH;
+    snprintf(path, sizeof(path), "gamedata/font/%s", own);
+    return path;
+}
+
 static unsigned char* FontRuBuildFromTtf(int* outW, int* outH)
 {
     const int      S = FONT_TTF_SCALE;
@@ -2093,8 +2108,8 @@ static unsigned char* FontRuBuildFromTtf(int* outW, int* outH)
     s_TtfFace      face;
     int            cell, drawn = 0;
 
-    s_RuTtfSource = RU_TTF_PATH;
-    if (!FontTtfOpen(&face, RU_TTF_PATH, 0x41D, 0x445))
+    s_RuTtfSource = FontRuTtfPath();
+    if (!FontTtfOpen(&face, s_RuTtfSource, 0x41D, 0x445))
     {
         s_RuTtfSource = FontFacePath();
         if (s_RuTtfSource == NULL || !FontTtfOpen(&face, s_RuTtfSource, 0x41D, 0x445))
@@ -2360,6 +2375,20 @@ int Font_RuTtfLive(void)
 
 const unsigned char* Font_RuHiresImage(int* outW, int* outH)
 {
+    static char s_builtFor[96];
+
+    /* Russian and a pack with its own face draw different letters on the same
+     * grid: switching between them builds it again. */
+    if (s_HiresRuHdProbed && strcmp(s_builtFor, FontRuTtfPath()) != 0)
+    {
+        free(s_HiresRuHd);
+        s_HiresRuHd       = NULL;
+        s_HiresRuHdW      = s_HiresRuHdH = 0;
+        s_HiresRuHdProbed = 0;
+        s_RuTtfLive       = 0;
+    }
+    if (!s_HiresRuHdProbed)
+        snprintf(s_builtFor, sizeof(s_builtFor), "%s", FontRuTtfPath());
     if (!s_HiresRuHdProbed)
     {
         FILE*          f;
@@ -2369,7 +2398,8 @@ const unsigned char* Font_RuHiresImage(int* outW, int* outH)
         int            w = 0, h = 0;
 
         s_HiresRuHdProbed = 1;
-        f = Pc_LooseFOpen(HD_FONT_RU_PATH, "rb");
+        /* A drawn Cyrillic font is Russian letters; a pack with its own face draws others. */
+        f = (Pc_LangPackTtf() == NULL) ? Pc_LooseFOpen(HD_FONT_RU_PATH, "rb") : NULL;
         if (f != NULL)
         {
             fseek(f, 0, SEEK_END);
