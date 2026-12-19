@@ -6,9 +6,10 @@
  * top of the world. Translucency = a DR_MODE with ABR=0 (0.5*src + 0.5*dst) +
  * setSemiTrans, exactly like the border bars.
  *
- * The g_OtTags0[][4] overlay is CENTER-ORIGIN — the cutscene-border bars that
- * share it are authored around (0,0) = screen center — so every reticle shape
- * is built around (0,0). These 2D prims are added directly (no GTE/nclip), so
+ * The g_OtTags0 overlay is CENTER-ORIGIN, so every reticle shape is built
+ * around (0,0). It goes in slot 6 with the game's own text: the screen fade
+ * is drawn from slot 5 and covers 6 and up, while slot 4 (the cutscene
+ * bars) is drawn after it, so a reticle there stayed lit on a black screen. These 2D prims are added directly (no GTE/nclip), so
  * there is no backface culling: quad winding is irrelevant. */
 #include "game.h"
 #include "pc_config.h"
@@ -187,7 +188,7 @@ void Pc_CrosshairDraw(void)
         p[i].b0 = p[i].b1 = p[i].b2 = p[i].b3 = 255;
     }
 
-    ot = &g_OtTags0[buf][4];
+    ot = &g_OtTags0[buf][6];
     for (i = 0; i < n; i++)
         AddPrim(ot, &p[i]);
     AddPrim(ot, &s_drMode[buf]); /* set ABR=0 (translucent) before the shapes draw */

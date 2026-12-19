@@ -60,9 +60,12 @@ static char           s_clipName[32];
 /* The last mark, for the panel in the corner of the screen (pc_freecam_hud.c):
  * the texture as the game holds it and the lines the log got, so one
  * screenshot carries the surface and what it is. */
-#define LOCMARK_HUD_ROWS 16
+#define LOCMARK_HUD_ROWS 24
 static char           s_hudName[48];
 static char           s_hudRows[LOCMARK_HUD_ROWS][160];
+static int            s_pbrViewSel;
+static const char*    s_pbrViewNames[6] = { "off", "normal", "occlusion", "roughness", "metal", "height" };
+extern int            g_dbg_texturelessMode;
 static int            s_hudRowCount = 0;
 static unsigned char* s_hudImage    = NULL;
 static int            s_hudW = 0, s_hudH = 0;
@@ -577,8 +580,19 @@ static void TexTool_HudBuild(void)
             snprintf(s_hudRows[n++], sizeof(s_hudRows[0]), "O\t%s",
                      HiresOverride_ToolSwapActive(s_selSlot, s_selSlotRow) ? "put it back as it was" : "show the original");
         }
+        else
+        {
+            const s_VramTim* e = TexTool_VramTimFind(r);
+
+            /* Once hidden the pick reports the original, not a replacement. */
+            if (e != NULL && (r->replaced || HiresOverride_ToolHideActive(e->px, e->py, e->pw, e->ph)))
+                snprintf(s_hudRows[n++], sizeof(s_hudRows[0]), "O\t%s",
+                         HiresOverride_ToolHideActive(e->px, e->py, e->pw, e->ph) ? "put it back as it was" : "show the original");
+        }
     }
     snprintf(s_hudRows[n++], sizeof(s_hudRows[0]), "L\twrite it to the log");
+    snprintf(s_hudRows[n++], sizeof(s_hudRows[0]), "N\tshow one map: %s", s_pbrViewNames[s_pbrViewSel]);
+    snprintf(s_hudRows[n++], sizeof(s_hudRows[0]), "K\ttextures %s", g_dbg_texturelessMode ? "off (press for on)" : "on (press for off)");
     if (swaps > 0)
         snprintf(s_hudRows[n++], sizeof(s_hudRows[0]), "Backspace\tundo all swaps (%d)", swaps);
     s_hudRowCount = n;
@@ -1119,7 +1133,23 @@ static void TexTool_Original(void)
 
     if (s_selSlot < 0)
     {
-        TexTool_Toast("no original to show: this texture is not in the texture pool");
+        /* A replacement keyed by its VRAM rectangle: VRAM still holds the disc
+         * art it was loaded over, so hiding the replacement shows that. */
+        const s_VramTim* e = TexTool_VramTimFind(&s_sel);
+        int              on;
+
+        if (e == NULL || (!s_sel.replaced && !HiresOverride_ToolHideActive(e->px, e->py, e->pw, e->ph)))
+        {
+            TexTool_Toast(e == NULL ? "no original to show: the game draws this picture itself"
+                                    : "this texture is not replaced: what is drawn is the original");
+            return;
+        }
+        on = HiresOverride_ToolHideToggle(e->px, e->py, e->pw, e->ph);
+        if (on < 0)
+            TexTool_Toast("could not show the original: too many swapped textures");
+        else
+            TexTool_Toast(on ? "showing the original of %s" : "%s is back as it was", s_selNamed ? s_selName : "the texture");
+        TexTool_HudBuild();
         return;
     }
     if (HiresOverride_ToolSwapActive(s_selSlot, s_selSlotRow))
@@ -1139,7 +1169,8 @@ static void TexTool_Original(void)
     free(native);
 }
 
-static const int s_toolKeys[] = { SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_L, SDL_SCANCODE_BACKSPACE };
+static const int s_toolKeys[] = { SDL_SCANCODE_U, SDL_SCANCODE_I, SDL_SCANCODE_O, SDL_SCANCODE_P, SDL_SCANCODE_L, SDL_SCANCODE_BACKSPACE,
+                                  SDL_SCANCODE_N, SDL_SCANCODE_K };
 #define TOOL_KEY_COUNT ((int)(sizeof(s_toolKeys) / sizeof(s_toolKeys[0])))
 
 int Pc_TextureTool_OwnsKey(int scancode)
@@ -1174,6 +1205,28 @@ static void TexTool_Keys(void)
     }
     if (pressed < 0 || Pc_ConsoleIsOpen() || g_PcQuickOptionsActive)
         return;
+    if (s_toolKeys[pressed] == SDL_SCANCODE_N)
+    {
+        /* The renderer's map views (console pbrview): one map of every
+         * replaced texture drawn in place of its picture. */
+        extern void PsyX_SetPbrView(int view);
+
+        s_pbrViewSel = (s_pbrViewSel + 1) % 6;
+        PsyX_SetPbrView(s_pbrViewSel);
+        TexTool_Toast(s_pbrViewSel ? "showing the %s map (surfaces without one are dimmed)" : "maps view %s",
+                      s_pbrViewSel ? s_pbrViewNames[s_pbrViewSel] : "off");
+        if (s_selValid)
+            TexTool_HudBuild();
+        return;
+    }
+    if (s_toolKeys[pressed] == SDL_SCANCODE_K)
+    {
+        g_dbg_texturelessMode = !g_dbg_texturelessMode;
+        TexTool_Toast("textures %s", g_dbg_texturelessMode ? "off" : "on");
+        if (s_selValid)
+            TexTool_HudBuild();
+        return;
+    }
     if (s_toolKeys[pressed] == SDL_SCANCODE_BACKSPACE)
     {
         const int n = HiresOverride_ToolSwapCount();

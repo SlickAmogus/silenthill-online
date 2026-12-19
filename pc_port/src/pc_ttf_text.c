@@ -6,6 +6,7 @@
  * textures, every touched state saved and restored. Each distinct line is
  * baked once at the current device-pixel size and cached.
  */
+extern float Pc_ScreenFadeAmount(void);
 #include "game.h"
 
 #include <stdio.h>
@@ -619,7 +620,7 @@ void Pc_TtfText_Draw(void)
         v[5][0] = x1; v[5][1] = y1; v[5][2] = 1.0f; v[5][3] = 1.0f;
 
         tt_color(l->colorId, rgb);
-        glUniform4f(s_locColor, rgb[0], rgb[1], rgb[2], 1.0f);
+        glUniform4f(s_locColor, rgb[0], rgb[1], rgb[2], 1.0f - Pc_ScreenFadeAmount());
         glBindTexture(GL_TEXTURE_2D, b->tex);
         glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(v), v);
         glDrawArrays(GL_TRIANGLES, 0, 6);
