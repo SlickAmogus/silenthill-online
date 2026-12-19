@@ -160,8 +160,29 @@
  * @param z Z vector component (Q19.12).
  * @return 2D vector magnitude (Q19.12).
  */
+#ifdef SH_PC_PORT
+/* PC: the squares are summed in 64 bits. In 32 bits they overflow past 8 to 11
+ * units, and SquareRoot0 then indexes before its table, which on the PS1 reads
+ * live game variables, so no fixed value could match it. Under 16 units the
+ * result is SquareRoot0's own. */
+static inline s32 Math_SqrtWide(long long sum)
+{
+    unsigned long long s = (unsigned long long)sum;
+    int                k = 0;
+
+    while (s > 0xFFFFFFFFull)
+    {
+        s >>= 2;
+        k++;
+    }
+    return (s32)((unsigned int)SquareRoot0((s32)(unsigned int)s) << k);
+}
+#define Math_Vector2MagCalc(x, z) \
+    Math_SqrtWide((long long)(x) * (x) + (long long)(z) * (z))
+#else
 #define Math_Vector2MagCalc(x, z) \
     SquareRoot0(SQUARE(x) + SQUARE(z))
+#endif
 
 /** @brief Computes the magnitude of a 2D vector in Q19.12, using intermediate components in Q25.6 to safely
  * avoid overflow.
@@ -190,8 +211,13 @@
  * @param z Z vector component (Q19.12).
  * @return 3D vector magnitude (Q19.12).
  */
+#ifdef SH_PC_PORT
+#define Math_Vector3MagCalc(x, y, z) \
+    Math_SqrtWide((long long)(x) * (x) + (long long)(y) * (y) + (long long)(z) * (z))
+#else
 #define Math_Vector3MagCalc(x, y, z) \
     SquareRoot0(SQUARE(x) + SQUARE(y) + SQUARE(z))
+#endif
 
 /** @brief Computes the magnitude of a 3D vector in Q19.12, using intermediate components in Q25.6 to safely
  * avoid overflow.
