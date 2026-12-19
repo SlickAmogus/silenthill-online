@@ -205,7 +205,7 @@ s_PcConfig g_PcConfig = {
 #else
     .oneButtonCombat      = 0, /* off: Aim holds, a separate Fire button shoots */
 #endif
-    .altButtonSprint     = 0, /* alt cams sprint from the run control only (off = full stick push also sprints) */
+    .altButtonSprint     = 1, /* sprint from the run control only, as classic controls (off = a full stick push also sprints) */
     .immersiveFpsHeadTracking = 0, /* FPS view follows head-bone rotation (experiment, off by default) */
     .control2d               = 0, /* 2D screen-relative movement (experiment, off by default) */
     .control2dSnap           = 0, /* 2D control turns into the direction (0), doesn't snap */
@@ -2455,6 +2455,16 @@ else if (strcmp(key, "enable_plugins") == 0)
                 g_PcConfig.charaFaceAnim = 1;
                 PcConfig_SaveKeyValue("chara_face_anim2", "1");
             }
+        }
+
+        /* v13: Always Use Button Based Sprinting on for everyone, as classic
+         * controls already run only on the button. The launcher's Controls page
+         * wrote its unchosen 0 into every config it saved, so a stored 0 says
+         * nothing about what the player wanted. */
+        if (g_PcConfig.configVersion < 13 && !g_PcConfig.altButtonSprint)
+        {
+            g_PcConfig.altButtonSprint = 1;
+            PcConfig_SaveKeyValue("altcam_button_sprint", "1");
         }
 
         /* v8 (builds with no launcher): a config that has never been through
