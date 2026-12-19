@@ -177,6 +177,12 @@ void Collision_NearbyTriggersGet(q19_12 posX, q19_12 posZ, s_CollisionTrigger* t
         if (posX >= minX && maxX >= posX &&
             posZ >= minZ && maxZ >= posZ)
         {
+#ifdef SH_PC_PORT
+            /* Retail wrote on past the list into D_800C44F0; here that would be
+             * whatever the linker placed next. */
+            if (g_ActiveCollisionTriggers.collisionTriggerCount >= ARRAY_SIZE(g_ActiveCollisionTriggers.collisionTriggers))
+                break;
+#endif
             g_ActiveCollisionTriggers.collisionTriggers[g_ActiveCollisionTriggers.collisionTriggerCount] = curTrigger;
             g_ActiveCollisionTriggers.collisionTriggerCount++;
         }
@@ -2620,6 +2626,16 @@ void func_8006D01C(VECTOR3* arg0, VECTOR3* offset, q3_12 offsetAlpha, s_Collisio
     temp_s1 = state->field_3E;
     temp_a0 = SQUARE(temp_s0) + SQUARE(temp_s1);
 
+#ifdef SH_PC_PORT
+    /* A move that stops exactly on the centre of what it hit leaves no
+     * direction: x86 faults on the divide, MIPS gives -1 for a 0 dividend. */
+    if (temp_a0 == 0)
+    {
+        temp_s0 = -1;
+        temp_s1 = -1;
+    }
+    else
+#endif
     if (temp_a0 < 256)
     {
         temp_a0 = SquareRoot0(temp_a0 * 256);
