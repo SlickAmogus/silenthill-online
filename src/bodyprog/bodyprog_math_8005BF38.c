@@ -242,6 +242,13 @@ u32 func_8005C478(s16* arg0, s32 x0, s32 y0, s32 x1, s32 y1, s32 x2, s32 y2) // 
             }
 
             temp  = var_s1 + var_v0_4;
+#ifdef SH_PC_PORT
+            /* Both projections 0 (points on top of each other): x86 faults on
+             * the divide, MIPS gives -1 for the non-negative dividend. */
+            if (temp == 0)
+                *arg0 = -1;
+            else
+#endif
             *arg0 = ((var_s1 << Q12_SHIFT) / temp);
         }
 
