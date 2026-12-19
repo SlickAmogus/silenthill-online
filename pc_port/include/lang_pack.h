@@ -74,6 +74,18 @@ void        Pc_LangPackListRescan(void);
 /* Label for the options-menu Language row (the pack's `!menu` field). */
 const char* Pc_LangPackName(void);
 
+/* The active pack's own TrueType face (!ttf=, a file in gamedata/font), or
+ * NULL: its Cyrillic-grid letters are drawn from it instead of russian.ttf. */
+const char* Pc_LangPackTtf(void);
+
+/* "gamedata/lang/<code>" when the active pack replaces game files from there
+ * (gamedata/... is looked up there first, in a usa/ or pal/ folder before the
+ * folder itself), or NULL. */
+const char* Pc_LangPackOverlayDir(void);
+
+/* The active pack's code ("ar", "ru"), or NULL. */
+const char* Pc_LangPackCode(void);
+
 /* NULL when the key is absent -- callers fall back to the compiled English. */
 const char* Pc_LangPackGet(const char* key);
 const char* Pc_LangPackMapMsg(int mapIdx, int msgIdx);

@@ -328,9 +328,33 @@ static int Loose_ResolveCase(const char* path, char* out, size_t outSize)
 /* fopen a loose file, retrying case-insensitively on a miss (Linux). On
  * Windows/macOS the first fopen already matches any case, so the fallback is
  * compiled out / never taken. */
+/* A language pack's own copy of a game file (gamedata/lang/<code>/...), the
+ * disc region's folder first: the PAL title logo is a different image. */
+static FILE* Loose_LangFOpen(const char* path, const char* mode)
+{
+    const char* dir = Pc_LangPackOverlayDir();
+    char        p[300];
+    FILE*       f;
+
+    if (dir == NULL || mode[0] != 'r' || strncmp(path, "gamedata/", 9) != 0)
+        return NULL;
+    snprintf(p, sizeof(p), "%s/%s/%s", dir, (g_GameRegion == Region_EUR) ? "pal" : "usa", path + 9);
+    f = fopen(p, mode);
+    if (f == NULL)
+    {
+        snprintf(p, sizeof(p), "%s/%s", dir, path + 9);
+        f = fopen(p, mode);
+    }
+    return f;
+}
+
 static FILE* Loose_FOpen(const char* path, const char* mode)
 {
-    FILE* f = fopen(path, mode);
+    FILE* f = Loose_LangFOpen(path, mode);
+
+    if (f != NULL)
+        return f;
+    f = fopen(path, mode);
 #ifndef _WIN32
     if (f == NULL)
     {

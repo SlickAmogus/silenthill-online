@@ -176,6 +176,19 @@ namespace SilentHillPC_Launcher
             // these cannot change what is written to config.cfg.
             { "Dialog Pause:",                     new[]{ "Pausa diálogo:", "Pausa diálogo:", "Pause dialogue :", "Dialogpause:", "Pausa dialogo:", "台詞の間:", "对话停顿:", "Пауза реплик:", "Pauza dialogu:" } },
             { "Fog/World Visibility:",            new[]{ "Niebla/Visibilidad:", "Névoa/Visibilidade:", "Brouillard/Visibilité :", "Nebel/Sichtweite:", "Nebbia/Visibilità:", "霧/視界:", "雾/可视范围:", "Туман/Видимость:", "Mgła/Widoczność:" } },
+            { "Ray Tracing:",                      new[]{ "Ray tracing:", "Ray tracing:", "Ray tracing :", "Raytracing:", "Ray tracing:", "レイトレ:", "光线追踪:", "Трассировка:", "Ray tracing:" } },
+            { "Fog:",                              new[]{ "Niebla:", "Névoa:", "Brume :", "Nebel:", "Nebbia:", "霧:", "雾:", "Туман:", "Mgła:" } },
+            { "Far View:",                         new[]{ "Lejanía:", "Longe:", "Lointain :", "Fernsicht:", "Lontano:", "遠景:", "远景:", "Даль:", "Dal:" } },
+            { "Low",                               new[]{ "Bajo", "Baixo", "Bas", "Niedrig", "Basso", "低", "低", "Низкое", "Niskie" } },
+            { "Medium",                            new[]{ "Medio", "Médio", "Moyen", "Mittel", "Medio", "中", "中", "Среднее", "Średnie" } },
+            { "High",                              new[]{ "Alto", "Alto", "Élevé", "Hoch", "Alto", "高", "高", "Высокое", "Wysokie" } },
+            { "Ultra",                             new[]{ "Ultra", "Ultra", "Ultra", "Ultra", "Ultra", "ウルトラ", "极高", "Ультра", "Ultra" } },
+            // Fog dropdown choices, looked up as "fog|<item>" (see LocalizeItems(comboFog)).
+            { "fog|Original",                      new[]{ "Original", "Original", "Originale", "Original", "Originale", "オリジナル", "原版", "Оригинал", "Oryginalna" } },
+            { "fog|Volumetric + Original",         new[]{ "Volumétrica + original", "Volumétrica + original", "Volumétrique + originale", "Volumetrisch + Original", "Volumetrica + originale", "ボリューム + オリジナル", "体积雾 + 原版", "Объёмный + оригинал", "Wolumetryczna + oryg." } },
+            { "fog|Volumetric",                    new[]{ "Volumétrica", "Volumétrica", "Volumétrique", "Volumetrisch", "Volumetrica", "ボリューム", "体积雾", "Объёмный", "Wolumetryczna" } },
+            // The closed box is too narrow for the mixed choice; the open list keeps the full name.
+            { "fogshort|Volumetric + Original",    new[]{ "Vol. + original", "Vol. + original", "Vol. + orig.", "Vol. + Orig.", "Vol. + orig.", "ボリューム+元", "体积雾+原版", "Об. + ориг.", "Wol. + oryg." } },
             { "Shadow Res:",                       new[]{ "Sombras:", "Sombras:", "Ombres :", "Schatten:", "Ombre:", "影の解像度:", "阴影分辨率:", "Тени:", "Cienie:" } },
             { "Minimap:",                          new[]{ "Minimapa:", "Minimapa:", "Minicarte :", "Minikarte:", "Minimappa:", "ミニマップ:", "小地图:", "Миникарта:", "Minimapa:" } },
             { "Circle + Top Left",                 new[]{ "Círculo + sup. izq.", "Círculo + sup. esq.", "Cercle + h. gauche", "Kreis + oben links", "Cerchio + alto sx", "円 + 左上", "圆形 + 左上", "Круг + сверху-слева", "Koło + lewy górny" } },

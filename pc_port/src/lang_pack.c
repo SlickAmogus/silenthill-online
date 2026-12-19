@@ -34,6 +34,9 @@ static int          s_Count;
 static int          s_Active;
 static int          s_Font;    /* LANG_PACK_FONT_* -- the glyph set the pack needs */
 static char         s_MenuName[32];
+static char         s_TtfName[64]; /* !ttf: the pack's own face in gamedata/font, "" = none */
+static char         s_OverlayDir[48]; /* "<dir>/<code>" when the pack has art there, "" = none */
+static char         s_Code[16];       /* the active pack's code */
 
 /* Map-message keys are named after the map, and e_MapIdx is dense, so a table
  * is both the lookup and the record of which indices actually carry text. */
@@ -311,6 +314,9 @@ void Pc_LangPackFree(void)
     s_Mask     = 0;
     s_Active   = 0;
     s_MenuName[0] = '\0';
+    s_TtfName[0]  = '\0';
+    s_OverlayDir[0] = '\0';
+    s_Code[0]       = '\0';
 }
 
 /* ------------------------------------------------------------------ */
@@ -630,6 +636,12 @@ int Pc_LangPackLoad(const char* code)
                  * The writer puts it in the header for that reason. */
                 s_Font = PackFontFromName(eq);
             }
+            else if (strcmp(line, "!ttf") == 0)
+            {
+                /* A file name only: the face is looked for in gamedata/font. */
+                if (strchr(eq, '/') == NULL && strchr(eq, '\\') == NULL && strstr(eq, "..") == NULL)
+                    snprintf(s_TtfName, sizeof(s_TtfName), "%s", eq);
+            }
             else if (strcmp(line, "!menu") == 0)
             {
                 TranscodeValue(eq);
@@ -659,6 +671,29 @@ int Pc_LangPackLoad(const char* code)
     if (s_MenuName[0] == '\0')
         snprintf(s_MenuName, sizeof(s_MenuName), "%s", code);
 
+    snprintf(s_Code, sizeof(s_Code), "%s", code);
+    /* Files of the game's own (title art) the pack replaces, beside it in a
+     * folder named after its code. */
+    {
+        char  dir[48];
+        char* slash;
+        DIR*  d;
+
+        snprintf(dir, sizeof(dir), "%s", path);
+        slash = strrchr(dir, '/');
+        if (slash != NULL)
+        {
+            snprintf(slash + 1, sizeof(dir) - (size_t)(slash + 1 - dir), "%s", code);
+            d = opendir(dir);
+            if (d != NULL)
+            {
+                closedir(d);
+                snprintf(s_OverlayDir, sizeof(s_OverlayDir), "%s", dir);
+                SH_LOG("[LANGPACK] %s replaces game files from %s/", code, s_OverlayDir);
+            }
+        }
+    }
+
     s_Active = 1;
     SH_LOG("[LANGPACK] %s loaded: %d entries, menu label '%s'", path, s_Count, s_MenuName);
     return 1;
@@ -677,6 +712,21 @@ int Pc_LangPackFont(void)
 const char* Pc_LangPackName(void)
 {
     return s_MenuName;
+}
+
+const char* Pc_LangPackCode(void)
+{
+    return s_Active ? s_Code : NULL;
+}
+
+const char* Pc_LangPackOverlayDir(void)
+{
+    return (s_Active && s_OverlayDir[0] != '\0') ? s_OverlayDir : NULL;
+}
+
+const char* Pc_LangPackTtf(void)
+{
+    return (s_Active && s_TtfName[0] != '\0') ? s_TtfName : NULL;
 }
 
 /* ------------------------------------------------------------------ */
