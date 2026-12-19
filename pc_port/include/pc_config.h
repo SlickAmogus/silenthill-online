@@ -642,6 +642,15 @@ typedef struct {
     int   onlineCoopLiving;   /* host: 1 = my co-op game is part of the living world (strangers'
                                * ghosts and messages show, ours are placed). Off = private
                                * (online_coop_living_world). */
+    int   nightmareMode;      /* host: 1 = Nightmare Mode active (nightmare_mode) */
+    float nightmareDamageMult;/* host: enemy damage multiplier, default 2.0f (nm_damage_mult) */
+    int   nightmareCritChance;/* host: enemy critical hit %, default 5 (nm_crit_chance) */
+    float nightmareStalkerSpeed;/* host: stalker speed multiplier, default 1.8f (nm_stalker_speed) */
+    int   nightmareShadowStalkers;/* host: 1 = translucent shadow stalkers (nm_shadow_stalkers) */
+    int   nightmareOtherworld;/* host: 1 = permanent Otherworld weather (nm_otherworld_weather) */
+    int   nightmareHideHealth;/* host: 1 = hide inventory health indicator (nm_hide_health) */
+    int   nightmareLowHealthFx;/* client: 1 = heartbeat edge vignette (low_health_fx) */
+    int   nightmareRadioDistort;/* client: 1 = low-health radio distortion (nm_radio_distortion) */
     int   onlineHealthBars;   /* co-op: 0 none, 1 mine, 2 partners', 3 both (online_health_bars) */
     int   splitLayout;        /* split screen: 0 = Player 2 below Player 1, 1 = side by side (split_layout) */
     int   splitP2Audio;       /* split screen, Player 2's window: 0 = effects only, 1 = everything, 2 = muted (split_p2_audio) */

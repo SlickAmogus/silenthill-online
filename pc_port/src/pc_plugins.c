@@ -1,4 +1,5 @@
 #include "pc_plugins.h"
+#include "pc_nightmare.h"
 #include "dll_loader.h"
 #include "dll_security.h"
 #include "sh_log.h"
@@ -113,6 +114,7 @@ void Pc_Plugins_Shutdown(void)
 
 void Pc_Plugins_OnNewGame(void)
 {
+    PcNightmare_Init();
     for (int i = 0; i < s_pluginCount; i++)
     {
         if (s_plugins[i].newGameFunc)
@@ -124,6 +126,7 @@ void Pc_Plugins_OnNewGame(void)
 
 void Pc_Plugins_OnMapLoad(s32 mapIdx)
 {
+    PcNightmare_OnMapLoad(mapIdx);
     for (int i = 0; i < s_pluginCount; i++)
     {
         if (s_plugins[i].mapLoadFunc)
@@ -135,6 +138,7 @@ void Pc_Plugins_OnMapLoad(s32 mapIdx)
 
 void Pc_Plugins_OnUpdate(void)
 {
+    PcNightmare_OnUpdate();
     for (int i = 0; i < s_pluginCount; i++)
     {
         if (s_plugins[i].updateFunc)
@@ -146,6 +150,7 @@ void Pc_Plugins_OnUpdate(void)
 
 void Pc_Plugins_OnRender(void)
 {
+    PcNightmare_OnRender();
     for (int i = 0; i < s_pluginCount; i++)
     {
         if (s_plugins[i].renderFunc)
