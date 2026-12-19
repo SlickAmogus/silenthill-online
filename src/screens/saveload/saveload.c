@@ -2268,6 +2268,23 @@ void SaveScreen_LogicUpdate(void) // 0x801E649C
                     s_pressValid = 0;
                 }
 
+                if (wheel != 0 && maxHidden > 0)
+                {
+                    /* Scroll the VIEW, not the selection. Injecting LStick moved
+                     * the selection and let the derived scroll drag the list back
+                     * under the cursor, which is what made a wheel notch appear
+                     * to scroll and then snap straight back. */
+                    s32 h = g_SaveScreen_HiddenSaves[hitSlot] - wheel;
+
+                    if (h < 0)         h = 0;
+                    if (h > maxHidden) h = maxHidden;
+
+                    if (g_SaveScreen_HiddenSaves[hitSlot] != h)
+                    {
+                        g_SaveScreen_HiddenSaves[hitSlot] = (s16)h;
+                        SD_Call(Sfx_MenuMove);
+                    }
+                }
                 /* Keep the selection inside the visible window whenever the
                  * pointer scrolled the view. SaveScreen_NavigationDraw places the
                  * selection highlight at (selected - hidden) * SLOT_ROW_OFFSET,
@@ -2304,23 +2321,6 @@ void SaveScreen_LogicUpdate(void) // 0x801E649C
                     }
                 }
 
-                if (wheel != 0 && maxHidden > 0)
-                {
-                    /* Scroll the VIEW, not the selection. Injecting LStick moved
-                     * the selection and let the derived scroll drag the list back
-                     * under the cursor, which is what made a wheel notch appear
-                     * to scroll and then snap straight back. */
-                    s32 h = g_SaveScreen_HiddenSaves[hitSlot] - wheel;
-
-                    if (h < 0)         h = 0;
-                    if (h > maxHidden) h = maxHidden;
-
-                    if (g_SaveScreen_HiddenSaves[hitSlot] != h)
-                    {
-                        g_SaveScreen_HiddenSaves[hitSlot] = (s16)h;
-                        SD_Call(Sfx_MenuMove);
-                    }
-                }
                 if (Pc_MouseCursor_RightClicked())
                 {
                     g_Controller0->clickedBtnFlags |= g_GameWorkPtr->config.controllerConfig.cancel;
