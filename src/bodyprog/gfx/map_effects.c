@@ -490,6 +490,13 @@ void Gfx_MapEffectsUpdate(s32 idx0, s32 idx1, e_PrimitiveType primType, void* pr
 void Gfx_MapEffectsStepUpdate(const s_MapEffectsInfo* preset0, const s_MapEffectsInfo* preset1,
                               e_PrimitiveType primType, void* primData, s32 arg4, s32 arg5) // 0x8003EF74
 {
+#ifdef SH_PC_PORT
+    {
+        extern int g_PcDarkPreset;
+
+        g_PcDarkPreset = preset0->fogColor_14.r == 0 && preset0->fogColor_14.g == 0 && preset0->fogColor_14.b == 0;
+    }
+#endif
     if (preset0 == preset1)
     {
         g_SysWork.field_2388.isFlashlightUnavailable_16 = true;
