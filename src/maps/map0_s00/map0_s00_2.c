@@ -1461,7 +1461,14 @@ void Map_WorldObjectsUpdate(void) // 0x800DBF08
 
             if (!Savegame_EventFlagGet(EventFlag_24))
             {
+#ifdef SH_PC_PORT
+                /* 6 units, not 8: the corridor to the end of the alley passes back
+                 * within 8 of the wheelchair behind a wall, and the squeak came back
+                 * there through it. */
+                func_8005DE0C(Sfx_Unk1358, &D_800E3A9C, Q8(0.25f), Q12(6.0f), 0);
+#else
                 func_8005DE0C(Sfx_Unk1358, &D_800E3A9C, Q8(0.25f), Q12(8.0f), 0);
+#endif
             }
         }
     }
