@@ -231,12 +231,16 @@ extern int   Pc_PlayerOutdoors(void);
  * (map0_s00, fog strength 1.0); standing in for that fog it stays at full. */
 #define VOLFOG_ON_GAME_FOG_SCALE 0.25f
 
-/* The game's own answer, from the room's lighting presets before the
- * daytime_flashlight option touches them: a fog colour test called rooms
- * such as the infirmary lit, and gave them the daytime fog. */
+/* Set from the room's lighting preset (map_effects.c): its fog is black. */
+int g_PcDarkPreset = 0;
+
+/* The flashlight test alone called the scripted dark scenes lit: they set one
+ * black-fog preset for both flashlight states (the end of the intro alley, from
+ * the lighter on), so they got the daytime fog. Black fog alone calls rooms
+ * such as the infirmary lit, so either one makes a room dark. */
 static int VolFog_Dark(void)
 {
-    return !g_SysWork.field_2388.isFlashlightUnavailable_16;
+    return !g_SysWork.field_2388.isFlashlightUnavailable_16 || g_PcDarkPreset;
 }
 
 void Pc_VolFog_FrameUpdate(void)
