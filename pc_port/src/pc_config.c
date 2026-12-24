@@ -90,6 +90,7 @@ s_PcConfig g_PcConfig = {
     .onlinePassword   = "",
     .onlineGhosts     = 1,
     .onlineThemes     = 1,
+    .onlineHats       = 1,
     .onlineMemos      = 1,
     .onlineDeaths     = 1,
     .onlineGhostStyle = 2, /* SHNET_GS_BOTH: the contour plus a floor ring */
@@ -1105,6 +1106,10 @@ void PcConfig_Load(const char* path)
         else if (strcmp(key, "online_themes") == 0)
         {
             g_PcConfig.onlineThemes = (atoi(value) != 0);
+        }
+        else if (strcmp(key, "online_hats") == 0)
+        {
+            g_PcConfig.onlineHats = (atoi(value) != 0);
         }
         else if (strcmp(key, "online_theme_test") == 0)
         {

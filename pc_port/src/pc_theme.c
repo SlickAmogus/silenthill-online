@@ -212,7 +212,8 @@ static u16 Theme_PropClut(int p)
 
 /* ---- when a theme is on ------------------------------------------------- */
 
-int Pc_Theme_Active(void)
+/* The date, whatever the player has switched on. */
+static int Theme_InSeason(void)
 {
     static time_t s_at;
     static int    s_season;
@@ -222,7 +223,7 @@ int Pc_Theme_Active(void)
     {
         return strcmp(g_PcConfig.onlineThemeTest, Theme_Name()) == 0;
     }
-    if (!g_PcConfig.onlineThemes || !g_PcConfig.onlineEnabled) return 0;
+    if (!g_PcConfig.onlineEnabled) return 0;
     now = time(NULL);
     if (s_at == 0 || now - s_at > 60)
     {
@@ -231,6 +232,11 @@ int Pc_Theme_Active(void)
         s_season = t != NULL && (t->tm_mon == 11 || (t->tm_mon == 0 && t->tm_mday <= 6));
     }
     return s_season;
+}
+
+int Pc_Theme_Active(void)
+{
+    return g_PcConfig.onlineThemes && Theme_InSeason();
 }
 
 /* ---- placements ---------------------------------------------------------- */
@@ -534,7 +540,8 @@ typedef struct
 } ThemeHat;
 
 /* The eighteen-bone human rig keeps its head at bone 2. */
-#define HAT_HUMAN(id) { id, 2, 0, -48, -4, Q12(0.82f), 0 }
+#define HAT_HUMAN(id) { id, 2, 0, -38, -4, Q12(0.82f), 0 }
+#define HAT_NURSE(id) { id, 2, 0, -48, -4, Q12(0.82f), 0 }
 
 static const ThemeHat s_hats[] = {
     HAT_HUMAN(Chara_MonsterCybil), HAT_HUMAN(Chara_Cybil), HAT_HUMAN(Chara_EndingCybil), HAT_HUMAN(Chara_Cheryl),
@@ -542,7 +549,7 @@ static const ThemeHat s_hats[] = {
     HAT_HUMAN(Chara_Alessa), HAT_HUMAN(Chara_GhostChildAlessa), HAT_HUMAN(Chara_Incubator),
     HAT_HUMAN(Chara_BloodyIncubator), HAT_HUMAN(Chara_Kaufmann), HAT_HUMAN(Chara_EndingKaufmann),
     /* The nurses and doctors are the human rig with four bones more. */
-    HAT_HUMAN(Chara_PuppetNurse), HAT_HUMAN(Chara_DummyNurse), HAT_HUMAN(Chara_PuppetDoctor), HAT_HUMAN(Chara_DummyDoctor),
+    HAT_NURSE(Chara_PuppetNurse), HAT_NURSE(Chara_DummyNurse), HAT_NURSE(Chara_PuppetDoctor), HAT_NURSE(Chara_DummyDoctor),
     /* The other upright monsters: the bone that stands highest and central in each rig. */
     { Chara_Stalker, 3, 0, -40, 0, Q12(0.75f), 0 },
     { Chara_GreyChild, 3, 0, -40, 0, Q12(0.75f), 0 },
@@ -562,7 +569,7 @@ void Pc_Theme_CharaDraw(int charaId, GsCOORDINATE2* boneCoords)
     VECTOR          t;
     unsigned        i;
 
-    if (boneCoords == NULL || !Pc_Theme_Active() || !Theme_LoadPack()) return;
+    if (boneCoords == NULL || !g_PcConfig.onlineHats || !Theme_InSeason() || !Theme_LoadPack()) return;
     if (s_hatProp == -2)
     {
         s_hatProp = Theme_PropByName("santa_hat");
