@@ -521,6 +521,8 @@ void Gfx_InGameDraw(bool arg0) // 0x8003C878
     /* Bullet-hole decals ride the world OT here so GsWSMATRIX matches the
      * chunk geometry they sit on (pc_decals.c). */
     { extern void Pc_DecalsDraw(GsOT* ot); Pc_DecalsDraw(&g_OrderingTable0[g_ActiveBufferIdx]); }
+    /* Seasonal props of the online build (pc_theme.c), for the same reason. */
+    { extern void Pc_Theme_Draw(void* ot); Pc_Theme_Draw(&g_OrderingTable0[g_ActiveBufferIdx]); }
     /* Online ghosts and markers, same OT and the same reason: GsWSMATRIX is
      * the chunk geometry's matrix here, so a ghost occludes behind the same
      * walls and fades into the same fog (sh_net_ghost.c). No-op unless the
@@ -1752,6 +1754,8 @@ void func_8003DA9C(e_CharaId charaId, GsCOORDINATE2* boneCoords, s32 arg2, q3_12
     if (g_WorldGfxWork.registeredCharaModels[charaId] == NULL) {
         return;
     }
+    /* The seasonal hat (pc_theme.c): drawn beside the head bone, nothing else. */
+    { extern void Pc_Theme_CharaDraw(int charaId, GsCOORDINATE2* boneCoords); Pc_Theme_CharaDraw((int)charaId, boneCoords); }
     { extern int g_PcFpsCam, g_PcHideHarryFpsBody, g_PcFpsSwingHeadShow;
       /* Hide Harry's head only during interactive FPS gameplay. Cutscenes (a
        * GameState_InGame substate, flagged by sysFlags/border) and load screens

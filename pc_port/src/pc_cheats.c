@@ -269,6 +269,16 @@ static void act_log_position(void)
                 (int)p->rotation.vy);
 }
 
+/* Seasonal theme props (pc_theme.c): put the chosen one where Harry stands. */
+static void act_theme_next(void)   { extern void Pc_Theme_ToolNextProp(int dir); Pc_Theme_ToolNextProp(1); }
+static void act_theme_prev(void)   { extern void Pc_Theme_ToolNextProp(int dir); Pc_Theme_ToolNextProp(-1); }
+static void act_theme_turn(void)   { extern void Pc_Theme_ToolTurn(void); Pc_Theme_ToolTurn(); }
+static void act_theme_scale(void)  { extern void Pc_Theme_ToolScale(void); Pc_Theme_ToolScale(); }
+static void act_theme_up(void)     { extern void Pc_Theme_ToolLift(int dirCm); Pc_Theme_ToolLift(10); }
+static void act_theme_down(void)   { extern void Pc_Theme_ToolLift(int dirCm); Pc_Theme_ToolLift(-10); }
+static void act_theme_place(void)  { extern void Pc_Theme_ToolPlace(void); Pc_Theme_ToolPlace(); }
+static void act_theme_remove(void) { extern void Pc_Theme_ToolRemoveNearest(void); Pc_Theme_ToolRemoveNearest(); }
+
 /* ---- turning them all off ------------------------------------------------ */
 
 int Pc_Cheats_Reset(int unlimitedEnemies, const char* why)
@@ -356,6 +366,14 @@ static const CheatRow s_debug[] = {
     { "FPS Display",          CH_FPS,     NULL, NULL },
     { "Log Harry position",   CH_ACTION,  NULL, act_log_position },
     { "Log camera shot",      CH_ACTION,  NULL, act_log_camera },
+    { "Theme prop: next",     CH_ACTION,  NULL, act_theme_next },
+    { "Theme prop: previous", CH_ACTION,  NULL, act_theme_prev },
+    { "Theme prop: turn 45",  CH_ACTION,  NULL, act_theme_turn },
+    { "Theme prop: size",     CH_ACTION,  NULL, act_theme_scale },
+    { "Theme prop: raise 10 cm", CH_ACTION, NULL, act_theme_up },
+    { "Theme prop: lower 10 cm", CH_ACTION, NULL, act_theme_down },
+    { "Theme prop: place here", CH_ACTION, NULL, act_theme_place },
+    { "Theme prop: remove nearest", CH_ACTION, NULL, act_theme_remove },
     /* Free camera with a pointer: a click selects the texture under it. */
     { "Texture tool",         CH_ACTION,  NULL, act_location_marker },
     { "Kill Harry",           CH_ACTION,  NULL, act_kill_harry },

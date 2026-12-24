@@ -89,6 +89,7 @@ s_PcConfig g_PcConfig = {
     .onlineName       = "Harry",
     .onlinePassword   = "",
     .onlineGhosts     = 1,
+    .onlineThemes     = 1,
     .onlineMemos      = 1,
     .onlineDeaths     = 1,
     .onlineGhostStyle = 2, /* SHNET_GS_BOTH: the contour plus a floor ring */
@@ -1096,6 +1097,22 @@ void PcConfig_Load(const char* path)
         {
             int v = atoi(value);
             g_PcConfig.onlineChatScale = v < 50 ? 50 : (v > 250 ? 250 : v);
+        }
+        else if (strcmp(key, "online_themes") == 0)
+        {
+            g_PcConfig.onlineThemes = (atoi(value) != 0);
+        }
+        else if (strcmp(key, "online_theme_test") == 0)
+        {
+            snprintf(g_PcConfig.onlineThemeTest, sizeof(g_PcConfig.onlineThemeTest), "%s", value);
+        }
+        else if (strcmp(key, "online_theme_hat") == 0)
+        {
+            snprintf(g_PcConfig.onlineThemeHat, sizeof(g_PcConfig.onlineThemeHat), "%s", value);
+        }
+        else if (strcmp(key, "online_theme_bones") == 0)
+        {
+            g_PcConfig.onlineThemeBones = (atoi(value) != 0);
         }
         else if (strcmp(key, "online_joins_hidden") == 0)
         {

@@ -31,6 +31,35 @@ static float    s_sunColor[3];
 static float    s_sunStrength;
 static int      s_sunFromMap;
 
+/* Lights a seasonal theme adds (pc_theme.c): kept apart from the map's own, so
+ * they come and go with the theme and work with map_lights off. */
+#define MAX_THEME_LIGHTS 96
+#define THEME_LIGHT_FAR  (48.0f * 256.0f)
+
+static MapLight s_theme[MAX_THEME_LIGHTS];
+static int      s_themeCount;
+
+void Pc_Lights_ThemeClear(void)
+{
+    s_themeCount = 0;
+}
+
+void Pc_Lights_ThemeAdd(float x, float y, float z, float reachMetres, float r, float g, float b)
+{
+    MapLight* l;
+
+    if (s_themeCount >= MAX_THEME_LIGHTS || reachMetres <= 0.0f)
+        return;
+    l           = &s_theme[s_themeCount++];
+    l->pos[0]   = x * 256.0f;
+    l->pos[1]   = y * 256.0f;
+    l->pos[2]   = z * 256.0f;
+    l->reach    = reachMetres * 256.0f;
+    l->color[0] = r;
+    l->color[1] = g;
+    l->color[2] = b;
+}
+
 static void DefaultSun(void)
 {
     /* High and off to one side: straight overhead would light every floor
@@ -123,7 +152,10 @@ void Pc_Lights_Frame(void)
     int         n = 0;
     int         i, k;
 
-    if (!g_PcConfig.mapLights)
+    const int mapOn = g_PcConfig.mapLights;
+    const int total = (mapOn ? s_count : 0) + s_themeCount;
+
+    if (!mapOn && s_themeCount == 0)
     {
         PsyX_SetExtraLights(NULL, 0);
         return;
@@ -132,7 +164,7 @@ void Pc_Lights_Frame(void)
      * beam already shows a surface's relief. */
     /* It adds nothing to a surface without maps, and any extra light costs the
      * world its lean shaders, so with no maps loaded it stays out. */
-    if (s_sunStrength > 0.0f && Hires_PbrMapCount() > 0 && !g_PsyX_FlashlightActive && g_WorldEnvWork.field_0 != 1)
+    if (mapOn && s_sunStrength > 0.0f && Hires_PbrMapCount() > 0 && !g_PsyX_FlashlightActive && g_WorldEnvWork.field_0 != 1)
     {
         float len;
 
@@ -152,20 +184,26 @@ void Pc_Lights_Frame(void)
     }
     /* Nearest first by how much of its reach is left at the camera's place,
      * so a far lamp with a long reach outranks a near one that cannot be seen. */
-    for (i = 0; i < s_count; i++)
+    for (i = 0; i < total; i++)
     {
-        PsyX_XLight c;
-        float       d, s;
-        int         at;
+        const int       mapN  = mapOn ? s_count : 0;
+        const MapLight* l     = (i < mapN) ? &s_lights[i] : &s_theme[i - mapN];
+        PsyX_XLight     c;
+        float           d, s;
+        int             at;
 
         memset(&c, 0, sizeof(c));
-        ToView(s_lights[i].pos, c.pos, 1);
+        ToView(l->pos, c.pos, 1);
         d = sqrtf(c.pos[0] * c.pos[0] + c.pos[1] * c.pos[1] + c.pos[2] * c.pos[2]);
-        s = d - s_lights[i].reach;
+        s = d - l->reach;
+        /* Any extra light costs the world its lean shaders: a decoration's
+         * light nobody is near enough to see stays out. */
+        if (i >= mapN && s > THEME_LIGHT_FAR)
+            continue;
         if (n == PSYX_XLIGHT_MAX && s >= score[n - 1])
             continue;
-        c.reach = s_lights[i].reach;
-        memcpy(c.color, s_lights[i].color, sizeof(c.color));
+        c.reach = l->reach;
+        memcpy(c.color, l->color, sizeof(c.color));
         at = (n < PSYX_XLIGHT_MAX) ? n++ : n - 1;
         while (at > 0 && score[at - 1] > s)
         {
