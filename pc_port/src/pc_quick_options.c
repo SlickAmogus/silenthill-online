@@ -98,6 +98,9 @@ extern const char* const PC_PGXP_FOG_MSG;
 #endif
 
 #define QO_X_QUICK_WEAPONS 1000
+/* The Multiplayer menu's rows of the same names. */
+#define QO_X_THEMES 1001
+#define QO_X_HATS   1002
 #define QO_GARBAGE  48
 #define QO_MAX_ROWS 32
 /* CONTROLS is appended last, so every existing section index -- and the "Next
@@ -217,6 +220,8 @@ static const QoRowDef s_page0[] = {
     { ROW_OPT,   "fps_cap",              0, NULL },  /* FPS_Limit */
 #endif
     { ROW_OPT,   "weather_sim_hz",       0, NULL },  /* Weather_Rate: 30 or 60 Hz */
+    { ROW_EXTRA, NULL, QO_X_THEMES,         "Holiday Decorations" },
+    { ROW_EXTRA, NULL, QO_X_HATS,           "Christmas Hats" },
     { ROW_PAGE,  NULL, 0,                   "Next page  (HUD & Audio)" },
     { ROW_CLOSE, NULL, 0,                   "Close" },
 };
@@ -236,6 +241,8 @@ static const QoRowDef s_page0Simple[] = {
     /* The presets set the fog but leave it to the player to change. */
     { ROW_OPT,   "fog_strength",         0, "Original Fog Strength" },
     { ROW_EXTRA, NULL, QO_X_WORLDVIS,       "World Visibility" },  /* fog below 1.0 only: qo_page0_rows */
+    { ROW_EXTRA, NULL, QO_X_THEMES,         "Holiday Decorations" },
+    { ROW_EXTRA, NULL, QO_X_HATS,           "Christmas Hats" },
     { ROW_PAGE,  NULL, 0,                   "Next page  (HUD & Audio)" },
     { ROW_CLOSE, NULL, 0,                   "Close" },
 };
@@ -1901,6 +1908,10 @@ static void qo_row_value(const QoRowDef* r, char* out, int n)
         if (r->extra == QO_X_QUICK_WEAPONS) {
             extern int g_PcQuickWeaponsEnabled;
             snprintf(out, (size_t)n, "%s", g_PcQuickWeaponsEnabled ? "On" : "Off");
+        } else if (r->extra == QO_X_THEMES) {
+            snprintf(out, (size_t)n, "%s", g_PcConfig.onlineThemes ? "On" : "Off");
+        } else if (r->extra == QO_X_HATS) {
+            snprintf(out, (size_t)n, "%s", g_PcConfig.onlineHats ? "On" : "Off");
         } else
             snprintf(out, (size_t)n, "%s", PcOpt_QuickExtraLabel(r->extra, buf, (int)sizeof(buf)));
     }
@@ -2155,6 +2166,14 @@ static void qo_activate(const QoRowDef* r, int dir)
                 g_PcQuickWeaponsEnabled = !g_PcQuickWeaponsEnabled;
                 value = g_PcQuickWeaponsEnabled ? "1" : "0";
                 PcConfig_SaveKeyValues(&key, &value, 1);
+            } else if (r->extra == QO_X_THEMES) {
+                extern void Pc_Theme_Refresh(void);
+                g_PcConfig.onlineThemes = !g_PcConfig.onlineThemes;
+                PcConfig_SaveKeyValue("online_themes", g_PcConfig.onlineThemes ? "1" : "0");
+                Pc_Theme_Refresh();
+            } else if (r->extra == QO_X_HATS) {
+                g_PcConfig.onlineHats = !g_PcConfig.onlineHats;
+                PcConfig_SaveKeyValue("online_hats", g_PcConfig.onlineHats ? "1" : "0");
             } else {
                 PcOpt_QuickExtraAdjust(r->extra, dir);
                 /* The other mode's Graphics page has other rows. */

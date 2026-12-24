@@ -146,8 +146,8 @@ static int s_setLiving     = 0; /* part of the living world, or private */
 
 enum { COOP_ROOT_HOST, COOP_ROOT_JOIN, COOP_ROOT_SPLIT, COOP_ROOT_SETTINGS, COOP_ROOT_MUSIC, COOP_ROOT_BACK,
        COOP_ROOT_ACCEPT, COOP_ROOT_DECLINE, COOP_ROOT_PLAYERLIST, COOP_ROOT_CHARACTER, COOP_ROOT_CHAT,
-       COOP_ROOT_THEMES };
-#define COOP_ROOT_MAX 13
+       COOP_ROOT_THEMES, COOP_ROOT_HATS };
+#define COOP_ROOT_MAX 14
 
 /* The title-menu rows this platform shows, in order. */
 static int Coop_RootRows(int* rows)
@@ -171,6 +171,7 @@ static int Coop_RootRows(int* rows)
     /* The way to the chat box where there is no key for it (a phone). */
     if (ShNetChat_Available()) rows[n++] = COOP_ROOT_CHAT;
     rows[n++] = COOP_ROOT_THEMES;
+    rows[n++] = COOP_ROOT_HATS;
     rows[n++] = COOP_ROOT_MUSIC;
     rows[n++] = COOP_ROOT_BACK;
     return n;
@@ -1424,7 +1425,8 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         case COOP_ROOT_PLAYERLIST: snprintf(out, cap, "Player List"); break;
         case COOP_ROOT_CHARACTER:  snprintf(out, cap, "Character Select"); break;
         case COOP_ROOT_CHAT:     snprintf(out, cap, "Open Chat"); break;
-        case COOP_ROOT_THEMES:   snprintf(out, cap, "Allow Themes:  %s", g_PcConfig.onlineThemes ? "On" : "Off"); break;
+        case COOP_ROOT_THEMES:   snprintf(out, cap, "Holiday Decorations:  %s", g_PcConfig.onlineThemes ? "On" : "Off"); break;
+        case COOP_ROOT_HATS:     snprintf(out, cap, "Christmas Hats:  %s", g_PcConfig.onlineHats ? "On" : "Off"); break;
         case COOP_ROOT_MUSIC:    Pc_CoopMusic_RowText(out, cap); break;
         case COOP_ROOT_ACCEPT:
         {
@@ -1918,6 +1920,10 @@ static void Coop_Confirm(void)
             Pc_Theme_Refresh();
             break;
         }
+        case COOP_ROOT_HATS:
+            g_PcConfig.onlineHats = !g_PcConfig.onlineHats;
+            PcConfig_SaveKeyValue("online_hats", g_PcConfig.onlineHats ? "1" : "0");
+            break;
         case COOP_ROOT_MUSIC:    Pc_CoopMusic_Step(1); break; /* a tap or Enter: the next track */
         case COOP_ROOT_ACCEPT:   s_page = COOP_PAGE_INVITE; s_sel = 0; s_msg[0] = '\0'; break;
         case COOP_ROOT_DECLINE:  ShNetInvite_Decline(); s_sel = 0; break;
