@@ -1,0 +1,2 @@
+# prop  x  y  z  yawDeg  scale   (metres, y down). The Debug page's Theme prop rows write <map>.user.txt beside this file.
+christmas_tree_decorated -63.00 0.00 -28.10 0 1.00
