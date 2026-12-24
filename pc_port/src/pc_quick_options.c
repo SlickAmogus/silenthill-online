@@ -101,7 +101,7 @@ extern const char* const PC_PGXP_FOG_MSG;
 #define QO_X_THEMES 1001
 #define QO_X_HATS   1002
 #define QO_GARBAGE  48
-#define QO_MAX_ROWS 30
+#define QO_MAX_ROWS 32
 /* CONTROLS is appended last, so every existing section index -- and the "Next
  * page (X)" label baked into each table -- stays where it was. Its rows differ
  * by platform (s_page5 / s_pageControls). */
