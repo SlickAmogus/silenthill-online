@@ -92,6 +92,18 @@ void GameBoot_InGameInit(void) // 0x80034FB8
 #ifdef SH_PC_PORT
     HARRY_CHECK("after FlashlightAttribsFix");
 #endif
+#ifdef SH_PC_PORT
+    /* A co-op warp boots with the room number of the map it left, and the snow
+     * picks its window line by room right here: a stale one snows indoors. */
+    {
+        extern int  g_PcCoopGame;
+        extern void Game_MapRoomIdxUpdate(void);
+        if (g_PcCoopGame)
+        {
+            Game_MapRoomIdxUpdate();
+        }
+    }
+#endif
     g_MapOverlayHdr.particlesUpdate(0, mapOvlId, NO_VALUE);
 #ifdef SH_PC_PORT
     HARRY_CHECK("after particlesUpdate");

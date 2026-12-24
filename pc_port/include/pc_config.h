@@ -676,8 +676,9 @@ typedef struct {
     int  onlineGhosts;        /* 1 = draw other players in the world (online_ghosts) */
     int  onlineMemos;         /* 1 = draw and place messages (online_memos) */
     int  onlineDeaths;        /* 1 = draw and report death markers (online_deaths) */
-    int  onlineThemes;        /* 1 = seasonal themes are drawn (Multiplayer menu, Themes row) (online_themes) */
-    char onlineThemeTest[16]; /* testing: this theme whatever the date and the two switches ("winter"), or "off" (online_theme_test) */
+    int  onlineThemes;        /* 1 = seasonal decorations are drawn (Multiplayer and quick menus, Holiday Decorations) (online_themes) */
+    int  onlineHats;          /* 1 = the season's hats are drawn (Christmas Hats, beside it) (online_hats) */
+    char onlineThemeTest[16]; /* testing: this theme whatever the date and online_enabled ("winter"), or "off" (online_theme_test) */
     char onlineThemeHat[64];  /* testing: one hat entry, "chara bone x y z scale% pitchDeg", over the built-in table (online_theme_hat) */
     int  onlineThemeBones;    /* testing: log every bone's place per character, to find a rig's head (online_theme_bones) */
     int  onlineJoinsHidden;   /* 1 = living-world join and leave notices are not shown (Multiplayer Settings) (online_joins_hidden) */
