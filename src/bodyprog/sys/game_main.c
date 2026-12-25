@@ -1631,9 +1631,9 @@ void DebugCamera_Update(void)
         extern int g_PcConsoleInputActive;
         extern int g_PcQuickOptionsActive;
         extern int ShNet_LiveWorld(void);
-        /* In a live/shared world the console and quick-options overlays do NOT
-         * pause -- pausing a world someone else is standing in (or watching
-         * your ghost in) is no longer a local act. Input is still swallowed
+        /* In a co-op game the console and quick-options overlays do NOT
+         * pause -- pausing a world someone else is playing in is no longer a
+         * local act. Input is still swallowed
          * below, so nothing moves; the world simply keeps running. */
         if ((g_PcConsoleInputActive || g_PcQuickOptionsActive) && !ShNet_LiveWorld()) {
             /* Keep the alternate (TPS/OTS/FPS) camera applied while the console

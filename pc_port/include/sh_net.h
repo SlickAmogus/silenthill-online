@@ -157,9 +157,9 @@ void ShNet_ApplySettings(void);
  * both. ShNet_Status only describes the master-server half. */
 int         ShNet_Enabled(void);
 
-/* 1 when the world is shared or watched live -- co-op is active, or we are
- * connected to a master server. Pausing such a world is no longer a purely
- * local act, so the pause button and the console both consult this. */
+/* 1 in a multiplayer game: the world is shared. Pausing that is no longer a purely local act, so the
+ * console and the quick menu consult this. The living world is not one: it
+ * only shows other players' ghosts, and our own game stops for our menus. */
 int         ShNet_LiveWorld(void);
 
 /* Friendly fire for the co-op game we are in: the host's setting, for

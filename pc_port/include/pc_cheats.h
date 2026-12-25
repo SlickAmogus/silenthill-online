@@ -3,7 +3,7 @@
 #ifndef PC_CHEATS_H
 #define PC_CHEATS_H
 
-enum { PC_CHEATS_PAGE_CHEATS = 0, PC_CHEATS_PAGE_DEBUG = 1 };
+enum { PC_CHEATS_PAGE_CHEATS = 0, PC_CHEATS_PAGE_DEBUG = 1, PC_CHEATS_PAGE_THEME = 2 };
 
 int         Pc_Cheats_Count(int page);
 const char* Pc_Cheats_Name(int page, int idx);

@@ -366,6 +366,13 @@ static const CheatRow s_debug[] = {
     { "FPS Display",          CH_FPS,     NULL, NULL },
     { "Log Harry position",   CH_ACTION,  NULL, act_log_position },
     { "Log camera shot",      CH_ACTION,  NULL, act_log_camera },
+    /* Free camera with a pointer: a click selects the texture under it. */
+    { "Texture tool",         CH_ACTION,  NULL, act_location_marker },
+    { "Kill Harry",           CH_ACTION,  NULL, act_kill_harry },
+};
+
+/* The seasonal prop placement tool (online_theme_tool = 1; no menu row turns it on). */
+static const CheatRow s_themeTool[] = {
     { "Theme prop: next",     CH_ACTION,  NULL, act_theme_next },
     { "Theme prop: previous", CH_ACTION,  NULL, act_theme_prev },
     { "Theme prop: turn 45",  CH_ACTION,  NULL, act_theme_turn },
@@ -374,15 +381,14 @@ static const CheatRow s_debug[] = {
     { "Theme prop: lower 10 cm", CH_ACTION, NULL, act_theme_down },
     { "Theme prop: place here", CH_ACTION, NULL, act_theme_place },
     { "Theme prop: remove nearest", CH_ACTION, NULL, act_theme_remove },
-    /* Free camera with a pointer: a click selects the texture under it. */
-    { "Texture tool",         CH_ACTION,  NULL, act_location_marker },
-    { "Kill Harry",           CH_ACTION,  NULL, act_kill_harry },
+    { "Log Harry position",   CH_ACTION,  NULL, act_log_position },
 };
 
 static const CheatRow* row_at(int page, int idx, int* count)
 {
-    const CheatRow* t = (page == PC_CHEATS_PAGE_DEBUG) ? s_debug : s_cheats;
-    int n = (page == PC_CHEATS_PAGE_DEBUG) ? (int)(sizeof(s_debug) / sizeof(s_debug[0]))
+    const CheatRow* t = (page == PC_CHEATS_PAGE_THEME) ? s_themeTool : (page == PC_CHEATS_PAGE_DEBUG) ? s_debug : s_cheats;
+    int n = (page == PC_CHEATS_PAGE_THEME) ? (int)(sizeof(s_themeTool) / sizeof(s_themeTool[0]))
+          : (page == PC_CHEATS_PAGE_DEBUG) ? (int)(sizeof(s_debug) / sizeof(s_debug[0]))
                                            : (int)(sizeof(s_cheats) / sizeof(s_cheats[0]));
 #if defined(PC_CHEATS_MOBILE)
     /* Hidden rows are SKIPPED, not blanked, so the indices the overlay walks
