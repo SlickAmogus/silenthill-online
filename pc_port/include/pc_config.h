@@ -680,6 +680,7 @@ typedef struct {
     int  onlineHats;          /* 1 = the season's hats are drawn (Christmas Hats, beside it) (online_hats) */
     char onlineThemeTest[16]; /* testing: this theme whatever the date and online_enabled ("winter"), or "off" (online_theme_test) */
     char onlineThemeHat[64];  /* testing: one hat entry, "chara bone x y z scale% pitchDeg", over the built-in table (online_theme_hat) */
+    int  onlineThemeTool;     /* 1 = the quick menu has the prop placement page (online_theme_tool, config file only) */
     int  onlineThemeBones;    /* testing: log every bone's place per character, to find a rig's head (online_theme_bones) */
     int  onlineJoinsHidden;   /* 1 = living-world join and leave notices are not shown (Multiplayer Settings) (online_joins_hidden) */
     int  onlineChatHidden;    /* 1 = the chat feed is hidden (M menu Chat row, console `chat hide`) (online_chat_hidden) */

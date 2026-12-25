@@ -1123,6 +1123,10 @@ void PcConfig_Load(const char* path)
         {
             snprintf(g_PcConfig.onlineThemeHat, sizeof(g_PcConfig.onlineThemeHat), "%s", value);
         }
+        else if (strcmp(key, "online_theme_tool") == 0)
+        {
+            g_PcConfig.onlineThemeTool = (atoi(value) != 0);
+        }
         else if (strcmp(key, "online_theme_bones") == 0)
         {
             g_PcConfig.onlineThemeBones = (atoi(value) != 0);
