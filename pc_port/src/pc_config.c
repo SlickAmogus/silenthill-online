@@ -1119,6 +1119,10 @@ void PcConfig_Load(const char* path)
         {
             snprintf(g_PcConfig.onlineThemeHat, sizeof(g_PcConfig.onlineThemeHat), "%s", value);
         }
+        else if (strcmp(key, "online_theme_tool") == 0)
+        {
+            g_PcConfig.onlineThemeTool = (atoi(value) != 0);
+        }
         else if (strcmp(key, "online_theme_bones") == 0)
         {
             g_PcConfig.onlineThemeBones = (atoi(value) != 0);
@@ -2588,8 +2592,9 @@ static void PcConfig_SimplePresetValues(int p, SimplePreset* v)
     v->pplight = (p >= PC_SIMPLE_NORMAL);
     v->charaPp = (p >= PC_SIMPLE_NORMAL);
     v->hero    = (p >= PC_SIMPLE_HIGH) ? 2 : -1;
-    /* Volumetric fog from Normal up, and in every RT preset. */
-    v->volFog  = SH_VOLFOG && (p >= PC_SIMPLE_NORMAL || rt != 0);
+    /* Volumetric fog from Normal up, and in every RT preset. Not on a phone or
+     * in a browser, where its cost is the player's to take on. */
+    v->volFog  = SH_VOLFOG && !PC_SIMPLE_IN_GAME_ONLY && (p >= PC_SIMPLE_NORMAL || rt != 0);
 
     /* The whole map loaded up front: every preset where there is the memory
      * for it; on a phone or in a browser only from Normal up. */
@@ -2599,7 +2604,7 @@ static void PcConfig_SimplePresetValues(int p, SimplePreset* v)
      * 1.0; without it they thin the game's fog instead, as nothing past 1.0
      * would show. */
     v->town = (p >= PC_SIMPLE_HIGH);
-    v->fog  = (v->town && !SH_VOLFOG) ? 0.95f : d->fogStrength;
+    v->fog  = (v->town && (!SH_VOLFOG || PC_SIMPLE_IN_GAME_ONLY)) ? 0.95f : d->fogStrength;
 
     if (p == PC_SIMPLE_ORIGINAL)
     {
@@ -2690,7 +2695,7 @@ int PcConfig_SimplePresetDetect(void)
                         g_PcConfig.worldVisibilityCells != PC_SIMPLE_TOWN_CELLS)) ||
             (v.volFog && !v.town && g_PcConfig.worldVisibility) ||
             (g_PcConfig.perPixelLighting != 0) != v.pplight || (g_PcConfig.charaPerPixelLight != 0) != v.charaPp ||
-            (g_PcConfig.volFog != 0) != v.volFog ||
+            (!PC_SIMPLE_IN_GAME_ONLY && (g_PcConfig.volFog != 0) != v.volFog) ||
             (v.hero >= 0 && g_PcConfig.heroLight != v.hero) ||
             (rt && g_PcConfig.rtShadows) != (v.rt != 0) || (rt && g_PcConfig.rtReflections) != (v.rt != 0) ||
             (rt && g_PcConfig.rtAo) != (v.rt != 0) || (rt && g_PcConfig.rtGi) != (v.rtGi != 0))

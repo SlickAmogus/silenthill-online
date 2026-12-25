@@ -1753,7 +1753,7 @@ int ShNet_Status(void)
 int ShNet_LiveWorld(void)
 {
     extern int g_ShNetCoopActive;
-    return g_ShNetCoopActive || s_gt.status == SHNET_ST_CONNECTED;
+    return g_ShNetCoopActive;
 }
 
 int ShNet_Enabled(void)

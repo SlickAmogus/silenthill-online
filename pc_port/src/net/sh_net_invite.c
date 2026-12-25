@@ -8,6 +8,7 @@
 #include "pc_config.h"
 #include "pc_coop_menu.h"
 #include "pc_coop_save.h" /* Pc_Save_BossActive */
+#include "pc_quick_options.h" /* g_PcQuickOptionsActive */
 #include "pc_split_screen.h"
 #include "sh_net.h"
 #include "sh_net_proto.h"
@@ -80,6 +81,7 @@ static char         s_joinName[SHNET_NAME_MAX + 8];
 static struct { unsigned int id; unsigned int untilMs; } s_cool[INV_COOL_MAX];
 /* Players who answered "busy" lately, for the invite list. */
 #define INV_BUSY_MS 60000u
+extern int Pc_ConsoleIsOpen(void);
 static struct { unsigned int id; unsigned int untilMs; } s_busy[INV_COOL_MAX];
 static int s_busyNext;
 
@@ -795,6 +797,8 @@ static int Inv_Busy(const char** why)
     if (Pc_Split_Role() == 2) { *why = "split-screen Player 2"; return 1; }
     if (Inv_AtMenus()) return 0;
     if (!Inv_CanSaveHere()) { *why = "not in plain gameplay"; return 1; }
+    /* Our own game is stopped under these, and the player is not looking at it. */
+    if (!g_PcCoopGame && (Pc_ConsoleIsOpen() || g_PcQuickOptionsActive)) { *why = "paused in a menu"; return 1; }
     return 0;
 }
 
