@@ -44,7 +44,7 @@ typedef enum
 {
     COOP_PAGE_ROOT = 0,     /* main-menu: Host / Join / Back */
     COOP_PAGE_HOST_SETUP,
-    COOP_PAGE_SPLIT,        /* split screen: Player 2's pad, character, layout, sound, load, online, start */
+    COOP_PAGE_SPLIT,        /* split screen: difficulty, Player 2's pad, character, layout, sound, load, online, start */
     COOP_PAGE_SPLIT_ONLINE, /* the online room's settings for a split-screen game */
     COOP_PAGE_HOST,
     COOP_PAGE_JOIN,
@@ -553,6 +553,12 @@ static void Coop_StepChoice(int* v, int n, const char* key, int dir)
 }
 
 static int Coop_SetupRow(int i);
+
+/* Split screen's Difficulty row: a New Game's only, a save keeps its own. */
+static void Coop_StepSplitDifficulty(int dir)
+{
+    if (s_loadIdx < 0) Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", dir);
+}
 
 /* The small note at the top left while an item rule is highlighted. */
 const char* Pc_CoopMenu_HintText(void)
@@ -1336,7 +1342,7 @@ int Pc_CoopMenu_RowCount(void)
     case COOP_PAGE_INVITE_HOST: return 3; /* Host From Here, Return to Lobby, Cancel */
     case COOP_PAGE_ONLINE:      return s_onlineN + 2; /* the players, Refresh, Back */
     case COOP_PAGE_LOBBY_SAVE:  return 3; /* Save First, Continue Without Saving, Back */
-    case COOP_PAGE_SPLIT:      return s_splitOnline ? 9 : 8; /* Pad, Character, Layout, Sound, Load, Online, [Online Settings,] Start, Back */
+    case COOP_PAGE_SPLIT:      return s_splitOnline ? 10 : 9; /* Difficulty, Pad, Character, Layout, Sound, Load, Online, [Online Settings,] Start, Back */
     case COOP_PAGE_SPLIT_ONLINE: return 4; /* Players, Visibility, Living World, Back */
     case COOP_PAGE_HOST:       return (ShSession_Active() && !ShSession_IsHost()) ? 4 : 6; /* guest: Character, Leave, Back; host: Invite/Code, Character, Start, Close, Back */
     case COOP_PAGE_JOIN:       return 5; /* Browse, Join by IP, Enter code, Steam, Back */
@@ -1495,7 +1501,18 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         break;
 
     case COOP_PAGE_SPLIT:
-        if (i == 0)      snprintf(out, cap, "2P Pad:  %s", Pc_Split_PadName(s_splitPad));
+        i--;
+        if (i < 0)
+        {
+            static const char* const dn[3] = { "Easy", "Normal", "Hard" };
+            if (s_loadIdx >= 0 && s_loadIdx < s_saveCount) /* a save keeps its own */
+            {
+                const int d = s_saves[s_loadIdx].difficulty;
+                snprintf(out, cap, "Difficulty:  %s (Save)", dn[d < 0 ? 0 : d > 0 ? 2 : 1]);
+            }
+            else snprintf(out, cap, "Difficulty:  %s", dn[Pc_CoopMenu_NewGameDifficulty()]);
+        }
+        else if (i == 0) snprintf(out, cap, "2P Pad:  %s", Pc_Split_PadName(s_splitPad));
         else if (i == 1) snprintf(out, cap, "2P Character:  %s", Pc_PlayAs_Label(s_splitPlayAs));
         else if (i == 2) snprintf(out, cap, "Layout:  %s", g_PcConfig.splitLayout ? "Side by Side" : "Top and Bottom");
         else if (i == 3)
@@ -2058,28 +2075,29 @@ static void Coop_Confirm(void)
     }
 
     case COOP_PAGE_SPLIT:
-        if (s_sel == 0)
+        if (s_sel == 0)      { Coop_StepSplitDifficulty(1); }
+        else if (s_sel == 1)
         {
             int n = Pc_Split_PadCount();
             s_splitPad = (n > 0) ? (s_splitPad + 1) % n : 0;
         }
-        else if (s_sel == 1) { s_splitPlayAs = (s_splitPlayAs + 1) % Pc_PlayAs_Count(); }
-        else if (s_sel == 2)
+        else if (s_sel == 2) { s_splitPlayAs = (s_splitPlayAs + 1) % Pc_PlayAs_Count(); }
+        else if (s_sel == 3)
         {
             g_PcConfig.splitLayout = !g_PcConfig.splitLayout;
             PcConfig_SaveKeyValue("split_layout", g_PcConfig.splitLayout ? "1" : "0");
         }
-        else if (s_sel == 3)
+        else if (s_sel == 4)
         {
             char v[4];
             g_PcConfig.splitP2Audio = (g_PcConfig.splitP2Audio + 1) % 3;
             snprintf(v, sizeof(v), "%d", g_PcConfig.splitP2Audio);
             PcConfig_SaveKeyValue("split_p2_audio", v);
         }
-        else if (s_sel == 4) { Coop_OpenSaves(COOP_PAGE_SPLIT, 4); }
-        else if (s_sel == 5) { s_splitOnline = (s_splitOnline + 1) % 3; }
-        else if (s_splitOnline && s_sel == 6) { s_page = COOP_PAGE_SPLIT_ONLINE; s_sel = 0; }
-        else if (s_sel == (s_splitOnline ? 7 : 6)) { Coop_StartSplit(); }
+        else if (s_sel == 5) { Coop_OpenSaves(COOP_PAGE_SPLIT, 5); }
+        else if (s_sel == 6) { s_splitOnline = (s_splitOnline + 1) % 3; }
+        else if (s_splitOnline && s_sel == 7) { s_page = COOP_PAGE_SPLIT_ONLINE; s_sel = 0; }
+        else if (s_sel == (s_splitOnline ? 8 : 7)) { Coop_StartSplit(); }
         else                 { s_page = COOP_PAGE_ROOT; s_sel = 0; }
         break;
 
@@ -2087,7 +2105,7 @@ static void Coop_Confirm(void)
         if (s_sel == 0)      { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
         else if (s_sel == 1) { s_setPublic = !s_setPublic; }
         else if (s_sel == 2) { s_setLiving = !s_setLiving; }
-        else                 { s_page = COOP_PAGE_SPLIT; s_sel = 6; }
+        else                 { s_page = COOP_PAGE_SPLIT; s_sel = 7; }
         break;
 
     case COOP_PAGE_HOST:
@@ -2451,9 +2469,10 @@ static int Coop_Adjust(int dir)
     case COOP_PAGE_SPLIT:
         switch (s_sel)
         {
-        case 0: case 1: case 2: case 3: Coop_Confirm(); return 1; /* the same cycle Enter makes */
-        case 4: Coop_StepSave(dir); return 1;
-        case 5: s_splitOnline = (s_splitOnline + 3 + dir) % 3; return 1;
+        case 0: Coop_StepSplitDifficulty(dir); return 1;
+        case 1: case 2: case 3: case 4: Coop_Confirm(); return 1; /* the same cycle Enter makes */
+        case 5: Coop_StepSave(dir); return 1;
+        case 6: s_splitOnline = (s_splitOnline + 3 + dir) % 3; return 1;
         default: return 0;
         }
     default:
@@ -2622,7 +2641,7 @@ void Pc_CoopMenu_Update(int cancel, int up, int down, int confirm, int left, int
         else if (s_page == COOP_PAGE_SPLIT_ONLINE)
         {
             s_page = COOP_PAGE_SPLIT;
-            s_sel  = 6;
+            s_sel  = 7;
         }
         else if (s_page == COOP_PAGE_PLAYERS)
         {
