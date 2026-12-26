@@ -1336,7 +1336,7 @@ int Pc_CoopMenu_RowCount(void)
     case COOP_PAGE_INVITE_HOST: return 3; /* Host From Here, Return to Lobby, Cancel */
     case COOP_PAGE_ONLINE:      return s_onlineN + 2; /* the players, Refresh, Back */
     case COOP_PAGE_LOBBY_SAVE:  return 3; /* Save First, Continue Without Saving, Back */
-    case COOP_PAGE_SPLIT:      return s_splitOnline ? 9 : 8; /* Pad, Character, Layout, Sound, Load, Online, [Online Settings,] Start, Back */
+    case COOP_PAGE_SPLIT:      return s_splitOnline ? 10 : 9; /* Pad, Character, Layout, Sound, Load, Difficulty, Online, [Online Settings,] Start, Back */
     case COOP_PAGE_SPLIT_ONLINE: return 4; /* Players, Visibility, Living World, Back */
     case COOP_PAGE_HOST:       return (ShSession_Active() && !ShSession_IsHost()) ? 4 : 6; /* guest: Character, Leave, Back; host: Invite/Code, Character, Start, Close, Back */
     case COOP_PAGE_JOIN:       return 5; /* Browse, Join by IP, Enter code, Steam, Back */
@@ -1506,12 +1506,17 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         else if (i == 4) Coop_SaveRowText(out, cap);
         else if (i == 5)
         {
+            static const char* const dn[3] = { "Easy", "Normal", "Hard" };
+            snprintf(out, cap, "Difficulty:  %s", dn[Pc_CoopMenu_NewGameDifficulty()]);
+        }
+        else if (i == 6)
+        {
             const char* on = (s_splitOnline == COOP_SPLIT_SERVER) ? "Server"
                            : (s_splitOnline == COOP_SPLIT_THISPC) ? "This PC" : "Off";
             snprintf(out, cap, "Online:  %s", on);
         }
-        else if (s_splitOnline && i == 6) snprintf(out, cap, "Online Settings");
-        else if (i == (s_splitOnline ? 7 : 6)) snprintf(out, cap, "Start Split Screen");
+        else if (s_splitOnline && i == 7) snprintf(out, cap, "Online Settings");
+        else if (i == (s_splitOnline ? 8 : 7)) snprintf(out, cap, "Start Split Screen");
         else             snprintf(out, cap, "Back");
         break;
 
@@ -2077,9 +2082,10 @@ static void Coop_Confirm(void)
             PcConfig_SaveKeyValue("split_p2_audio", v);
         }
         else if (s_sel == 4) { Coop_OpenSaves(COOP_PAGE_SPLIT, 4); }
-        else if (s_sel == 5) { s_splitOnline = (s_splitOnline + 1) % 3; }
-        else if (s_splitOnline && s_sel == 6) { s_page = COOP_PAGE_SPLIT_ONLINE; s_sel = 0; }
-        else if (s_sel == (s_splitOnline ? 7 : 6)) { Coop_StartSplit(); }
+        else if (s_sel == 5) { Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", 1); }
+        else if (s_sel == 6) { s_splitOnline = (s_splitOnline + 1) % 3; }
+        else if (s_splitOnline && s_sel == 7) { s_page = COOP_PAGE_SPLIT_ONLINE; s_sel = 0; }
+        else if (s_sel == (s_splitOnline ? 8 : 7)) { Coop_StartSplit(); }
         else                 { s_page = COOP_PAGE_ROOT; s_sel = 0; }
         break;
 
@@ -2087,7 +2093,7 @@ static void Coop_Confirm(void)
         if (s_sel == 0)      { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
         else if (s_sel == 1) { s_setPublic = !s_setPublic; }
         else if (s_sel == 2) { s_setLiving = !s_setLiving; }
-        else                 { s_page = COOP_PAGE_SPLIT; s_sel = 6; }
+        else                 { s_page = COOP_PAGE_SPLIT; s_sel = 7; }
         break;
 
     case COOP_PAGE_HOST:
@@ -2453,7 +2459,8 @@ static int Coop_Adjust(int dir)
         {
         case 0: case 1: case 2: case 3: Coop_Confirm(); return 1; /* the same cycle Enter makes */
         case 4: Coop_StepSave(dir); return 1;
-        case 5: s_splitOnline = (s_splitOnline + 3 + dir) % 3; return 1;
+        case 5: Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", dir); return 1;
+        case 6: s_splitOnline = (s_splitOnline + 3 + dir) % 3; return 1;
         default: return 0;
         }
     default:
