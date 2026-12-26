@@ -172,6 +172,18 @@ static s_AudioStreamingStates g_Sd_AudioStreamingStates;
  */
 static s_ChannelsVolumeController gSDVolConfig;
 
+#ifdef SH_PC_PORT
+int PcNightmare_GetReverbDepth(void)
+{
+    return (int)gSDVolConfig.reverbDepth_F;
+}
+
+void PcNightmare_SetReverbDepth(int depth)
+{
+    gSDVolConfig.reverbDepth_F = (u8)depth;
+}
+#endif
+
 static s_800C1688                 D_800C1688;
 
 /** @brief Task pool related to audio and audio data streaming.
@@ -697,6 +709,20 @@ u8 Sd_PlaySfx(u16 sfxId, q0_7 balance, u8 vol) // 0x80046048
             attr.pitch = (u16)scaled;
             attr.mask  = SPU_VOICE_PITCH;
             SpuSetVoiceAttr(&attr);
+        }
+        else if (attr.pitch != 0 && sfxClass == 0)
+        {
+            extern int PcNightmare_CreatureSfxPitchPct(int sfxId, int posValid, const VECTOR3* pos);
+            int nmPct = PcNightmare_CreatureSfxPitchPct((int)sfxId, pcPosValid, &pcWorldPos);
+            if (nmPct != 100)
+            {
+                s32 scaled = ((s32)attr.pitch * nmPct) / 100;
+                if (scaled > 0x3FFF) scaled = 0x3FFF;
+                if (scaled < 1)      scaled = 1;
+                attr.pitch = (u16)scaled;
+                attr.mask  = SPU_VOICE_PITCH;
+                SpuSetVoiceAttr(&attr);
+            }
         }
 #endif
 

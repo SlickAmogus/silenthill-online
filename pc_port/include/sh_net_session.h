@@ -227,6 +227,7 @@ void ShSession_RequestInvite(void);
  * can apply them before any other message is heard: 0 = not said. */
 #define SHSESSION_WF_SYNC_SHIFT 1 /* 2 bits: sync consumables + 1 */
 #define SHSESSION_WF_KEEP_SHIFT 3 /* 3 bits: keep items on death + 1 */
+#define SHSESSION_WF_NIGHTMARE  (1 << 6) /* Nightmare Mode active (host -> guests) */
 void ShSession_RequestWorldFlags(int flags);
 int  ShSession_WorldFlags(void);
 

@@ -478,7 +478,12 @@ void InGame_SimAndDraw(void)
 
         if (g_SavegamePtr->mapIdx != MapIdx_MAP7_S03)
         {
+#ifdef SH_PC_PORT
+            extern void PcNightmare_UpdateParticles(s32 arg0, s32 mapIdx, s32 arg2);
+            PcNightmare_UpdateParticles(0, g_SavegamePtr->mapIdx, 1);
+#else
             g_MapOverlayHdr.particlesUpdate(0, g_SavegamePtr->mapIdx, 1);
+#endif
         }
 
         Demo_DemoRandSeedRestore();

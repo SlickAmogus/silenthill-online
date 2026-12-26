@@ -264,7 +264,10 @@ void Pc_VolFog_FrameUpdate(void)
         if (!dark && !g_PsyX_VolFogTakeover)
             g_PsyX_VolFogDensity *= VOLFOG_ON_GAME_FOG_SCALE;
     }
-    if (!g_PsyX_VolFog || !PsyX_VolFog_Supported() || g_GameWork.gameState != GameState_InGame ||
+    extern int g_PcNightmareAtmos;
+    if (!g_PsyX_VolFog || !PsyX_VolFog_Supported() ||
+        (g_GameWork.gameState != GameState_InGame &&
+         !(g_PcNightmareAtmos && g_GameWork.gameState == GameState_MapEvent)) ||
         !g_PcWorldDrawnThisFrame || !VolFog_ViewToWorld(m))
     {
         memset(s_prevValid, 0, sizeof(s_prevValid));
