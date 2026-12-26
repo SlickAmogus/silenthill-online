@@ -11170,11 +11170,16 @@ void Player_ReceiveDamage(s_SubCharacter* player, s_PlayerExtra* extra) // 0x800
          * monster's. */
         {
             extern int g_PcCoopGame;
+            extern int g_PcNightmareAtmos;
             extern int Pc_NetHit_TakeFriendly(void);
             extern int ShNet_CoopEnemyDamagePct(void);
             const int  friendly = Pc_NetHit_TakeFriendly();
-            if (g_PcCoopGame && !friendly)
-                player->damage.amount = (q19_12)(((long long)player->damage.amount * ShNet_CoopEnemyDamagePct()) / 100);
+            if ((g_PcCoopGame || g_PcNightmareAtmos) && !friendly)
+            {
+                q19_12 before = player->damage.amount;
+                int    pct    = ShNet_CoopEnemyDamagePct();
+                player->damage.amount = (q19_12)(((long long)before * pct) / 100);
+            }
         }
 #endif
 

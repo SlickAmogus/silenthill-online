@@ -39,6 +39,8 @@
 #ifdef SH_PC_PORT
 /* Forward declarations for static functions used before definition */
 static void MainMenu_MainTextDraw(void);
+static s32 s_nmConfirmOpen = 0;
+static s32 s_nmConfirmYes  = 0;
 static void MainMenu_DifficultyTextDraw(s32 idx);
 static void MainMenu_BackgroundDraw(void);
 static void func_8003BCF4(void);
@@ -919,10 +921,39 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                 }
             }
 
+            if (s_nmConfirmOpen)
+            {
+                if (g_Controller0->pulsedBtnFlags & (ControllerFlag_LStickLeft | ControllerFlag_LStickRight))
+                {
+                    s_nmConfirmYes = !s_nmConfirmYes;
+                    SD_Call(Sfx_MenuMove);
+                }
+                if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.cancel)
+                {
+                    s_nmConfirmOpen = 0;
+                    SD_Call(Sfx_MenuCancel);
+                }
+                else if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter)
+                {
+                    if (!s_nmConfirmYes)
+                    {
+                        s_nmConfirmOpen = 0;
+                        SD_Call(Sfx_MenuCancel);
+                    }
+                    else
+                    {
+                        s_nmConfirmOpen = 0;
+                        /* Fall through to normal confirm below. */
+                        goto nm_confirm_start;
+                    }
+                }
+                break;
+            }
+
             // Scroll game difficulty options.
             if (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickUp)
             {
-                prevGameDifficultyIdx = 2;
+                prevGameDifficultyIdx = 3;
                 if (newGameSelectedDifficultyIdx > 0)
                 {
                     prevGameDifficultyIdx = newGameSelectedDifficultyIdx - 1;
@@ -932,7 +963,7 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
             if (g_Controller0->pulsedBtnFlags & ControllerFlag_LStickDown)
             {
                 nextGameDifficultyIdx = 0;
-                if (newGameSelectedDifficultyIdx < 2)
+                if (newGameSelectedDifficultyIdx < 3)
                 {
                     nextGameDifficultyIdx = newGameSelectedDifficultyIdx + 1;
                 }
@@ -960,6 +991,16 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
 #endif
             if (g_Controller0->clickedBtnFlags & g_GameWorkPtr->config.controllerConfig.enter)
             {
+#ifdef SH_PC_PORT
+                if (!g_PcCoopGame && newGameSelectedDifficultyIdx == 3 && !s_nmConfirmOpen && skipToGameStep == 0)
+                {
+                    s_nmConfirmOpen = 1;
+                    s_nmConfirmYes  = 0;
+                    SD_Call(Sfx_MenuConfirm);
+                    break;
+                }
+nm_confirm_start:
+#endif
 
 #ifdef SH_PC_PORT
                 {
@@ -973,7 +1014,14 @@ void GameState_MainMenu_Update(void) // 0x8003AB28
                     if (g_PcCoopGame) mapId = 0;
                     /* A co-op guest starts in the host's map, not the config map. */
                     if (coopGuestMap >= 0) { mapId = coopGuestMap; coopGuestMap = -1; }
-                    GameBoot_SavegameInitialize(mapId, newGameSelectedDifficultyIdx - 1);
+                    {
+                        extern int g_PcNightmareAtmos;
+                        if (!g_PcCoopGame)
+                        {
+                            g_PcNightmareAtmos = (newGameSelectedDifficultyIdx == 3) ? 1 : 0;
+                        }
+                    }
+                    GameBoot_SavegameInitialize(mapId, (newGameSelectedDifficultyIdx == 3) ? 1 : (newGameSelectedDifficultyIdx - 1));
 
                     /* Randomizer: start the run here, after the savegame wipe and
                      * before GameBoot_MapLoad, so its per-map hook sees a live run
@@ -1426,7 +1474,7 @@ static void MainMenu_MainTextDraw(void) // 0x8003B568
 
 static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
 {
-    #define DIFFICULTY_MENU_SELECTION_COUNT 3
+    #define DIFFICULTY_MENU_SELECTION_COUNT 4
     #define COLUMN_POS_X                    158
     #define COLUMN_POS_Y                    204
     #define STR_OFFSET_Y                    20
@@ -1434,9 +1482,10 @@ static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
     static const char* DIFFICULTY_MENU_ENTRY_STRINGS[] = {
         "EASY",
         "NORMAL",
-        "HARD"
+        "HARD",
+        "NIGHTMARE"
     };
-    static const u8 STR_OFFSETS_X[] = { 28, 43, 30 };
+    static const u8 STR_OFFSETS_X[] = { 28, 43, 30, 56 };
 #ifdef SH_PC_PORT
 #endif
 
@@ -1465,7 +1514,7 @@ static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
 #else
         Gfx_StringSetPosition(COLUMN_POS_X - STR_OFFSETS_X[i], COLUMN_POS_Y + (i * STR_OFFSET_Y));
 #endif
-        Gfx_StringSetColor(StringColorId_White);
+        Gfx_StringSetColor((i == 3) ? StringColorId_Red : StringColorId_White);
 
         if (i == idx)
         {
@@ -1485,6 +1534,27 @@ static void MainMenu_DifficultyTextDraw(s32 idx) // 0x8003B678
 
         Gfx_StringDraw("\n", DEFAULT_MAP_MESSAGE_LENGTH);
     }
+
+#ifdef SH_PC_PORT
+    if (s_nmConfirmOpen)
+    {
+        Gfx_StringSetColor(StringColorId_Red);
+        Gfx_StringSetPosition(14, 128);
+        Gfx_StringDraw("Nightmare_is_a_custom_mode_by_Miau.", DEFAULT_MAP_MESSAGE_LENGTH);
+
+        Gfx_StringSetColor(StringColorId_White);
+        Gfx_StringSetPosition(32, 146);
+        Gfx_StringDraw("Difficulty_cannot_be_changed.", DEFAULT_MAP_MESSAGE_LENGTH);
+
+        Gfx_StringSetColor(s_nmConfirmYes ? StringColorId_Gold : StringColorId_White);
+        Gfx_StringSetPosition(98, 170);
+        Gfx_StringDraw(s_nmConfirmYes ? ">_YES" : "__YES", DEFAULT_MAP_MESSAGE_LENGTH);
+
+        Gfx_StringSetColor(!s_nmConfirmYes ? StringColorId_Gold : StringColorId_White);
+        Gfx_StringSetPosition(166, 170);
+        Gfx_StringDraw(!s_nmConfirmYes ? ">_NO" : "__NO", DEFAULT_MAP_MESSAGE_LENGTH);
+    }
+#endif
 }
 
 #ifdef SH_PC_PORT

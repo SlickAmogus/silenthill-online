@@ -1070,5 +1070,15 @@ void func_8003FF2C(s_StructUnk3* arg0) // 0x8003FF2C
     temp_a0 = arg0->effectsInfo_0.fogDistance_10;
 
     WorldEnv_FogDistanceSet(temp_a0, temp_a0 + Q12(1.0f));
+#ifdef SH_PC_PORT
+    {
+        extern int g_PcNightmareAtmos;
+        if (g_PcNightmareAtmos)
+        {
+            WorldEnv_FogParamsSet(true, 14, 18, 26);
+            WorldEnv_FogDistanceSet(Q12(10.0f), Q12(28.0f));
+        }
+    }
+#endif
     func_800553E0(arg0->effectsInfo_0.field_18, arg0->effectsInfo_0.field_19.r, arg0->effectsInfo_0.field_19.g, arg0->effectsInfo_0.field_19.b, arg0->effectsInfo_0.screenTint_1D.r, arg0->effectsInfo_0.screenTint_1D.g, arg0->effectsInfo_0.screenTint_1D.b);
 }

@@ -609,11 +609,34 @@ void Results_DisplayInfo(u32* arg0) // 0x80090664
 
     if (g_GameWork.gameStateSteps[1] < 0x17)
     {
-        Gfx_StringSetPosition(RES_USA(194, RES_PAL(0x68, 0x64)), -0x54);
-        Gfx_StringDraw(D_8002B4C0[0], 20);
+#ifdef SH_PC_PORT
+        extern int g_PcNightmareAtmos;
+        if (g_PcNightmareAtmos)
+        {
+            Gfx_StringSetColor(StringColorId_Red);
+            Gfx_StringSetPosition(RES_USA(156, RES_PAL(0x46, 0x42)), -0x54);
+            Gfx_StringDraw("NIGHTMARE_RESULT", 20);
+            Gfx_StringSetColor(StringColorId_White);
+        }
+        else
+#endif
+        {
+            Gfx_StringSetPosition(RES_USA(194, RES_PAL(0x68, 0x64)), -0x54);
+            Gfx_StringDraw(D_8002B4C0[0], 20);
+        }
         Gfx_StringSetPosition(RES_USA(288, 0x18), -0x38);
         Gfx_StringDraw(D_8002B4C0[1], 20);
 
+#ifdef SH_PC_PORT
+        if (g_PcNightmareAtmos)
+        {
+            Gfx_StringSetColor(StringColorId_Red);
+            Gfx_StringSetPosition(RES_USA(190, 0xBE), -0x38);
+            Gfx_StringDraw("NIGHTMARE", 20);
+            Gfx_StringSetColor(StringColorId_White);
+        }
+        else
+#endif
         switch (D_800C48D0)
         {
             case -1:
@@ -639,7 +662,11 @@ void Results_DisplayInfo(u32* arg0) // 0x80090664
         Gfx_StringSetPosition(RES_USA(288, 0x18), 7);
         Gfx_StringDraw(D_8002B4C0[5], 20);
         Gfx_StringSetPosition(RES_USA(84, 0x11E - ((temp_s1 - 1) * 0xA)), 7);
+#ifdef SH_PC_PORT
+        Gfx_StringSetColor(g_PcNightmareAtmos ? StringColorId_Red : D_800C48E0.field_2);
+#else
         Gfx_StringSetColor(D_800C48E0.field_2);
+#endif
         Gfx_StringDrawInt(3, D_800C48A0);
         Gfx_StringSetColor(StringColorId_White);
 
@@ -647,7 +674,11 @@ void Results_DisplayInfo(u32* arg0) // 0x80090664
         Gfx_StringSetPosition(RES_USA(288, 0x18), 0x1C);
         Gfx_StringDraw(D_8002B4C0[6], 20);
         Gfx_StringSetPosition(RES_USA(84, 0x11E - ((temp_s1 - 1) * 0xA)), 0x1C);
+#ifdef SH_PC_PORT
+        Gfx_StringSetColor(g_PcNightmareAtmos ? StringColorId_Red : D_800C48E0.field_3);
+#else
         Gfx_StringSetColor(D_800C48E0.field_3);
+#endif
         Gfx_StringDrawInt(3, D_800C48D1);
         Gfx_StringSetColor(StringColorId_White);
 
@@ -655,7 +686,11 @@ void Results_DisplayInfo(u32* arg0) // 0x80090664
         Gfx_StringSetPosition(RES_USA(288, 0x18), 0x31);
         Gfx_StringDraw(D_8002B4C0[7], 20);
         Gfx_StringSetPosition(RES_USA(31, 0xDC - (temp_s1 * 0xA)), 0x31);
+#ifdef SH_PC_PORT
+        Gfx_StringSetColor(g_PcNightmareAtmos ? StringColorId_Red : D_800C48E0.field_4);
+#else
         Gfx_StringSetColor(D_800C48E0.field_4);
+#endif
         Gfx_StringDrawInt(5, D_800C48A2);
         Gfx_StringSetPosition(RES_USA(45, 0xDC), 0x31);
         Gfx_StringDraw(D_8002B4C0[8], 5);
@@ -888,6 +923,9 @@ void Results_DisplayInfo(u32* arg0) // 0x80090664
 
         Gfx_StringSetColor(StringColorId_White);
 
+#ifdef SH_PC_PORT
+        if (!g_PcNightmareAtmos)
+#endif
         for (i = 0; i < 2; i++)
         {
             poly = (POLY_G4*)GsOUT_PACKET_P;

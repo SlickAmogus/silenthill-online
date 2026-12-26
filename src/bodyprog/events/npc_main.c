@@ -956,7 +956,33 @@ void Game_NpcUpdate(void) // 0x80038354
 #ifdef SH_PC_PORT
                 Pc_NetNpc_BeginUpdate(k, boneCoords); /* co-op host: record the pose this AI sets */
 #endif
+#ifdef SH_PC_PORT
+                extern int PcNightmare_NpcSpeedPctEx(int charaId, int health);
+                extern int g_PcNightmareAtmos;
+                s32 nmSavedDt = g_DeltaTime;
+                int nmSpdPct  = PcNightmare_NpcSpeedPctEx((int)npc->model.charaId, (int)npc->health);
+                if (nmSpdPct != 100)
+                {
+                    g_DeltaTime = (s32)(((long long)g_DeltaTime * nmSpdPct) / 100);
+                }
+                if (g_PcNightmareAtmos && npc->damage.amount > 0)
+                {
+                    if (g_SavegamePtr->equippedWeapon == InvItemId_Shotgun)
+                    {
+                        /* Nightmare balance: nerf shotgun damage to 55%. */
+                        npc->damage.amount = (q19_12)(((long long)npc->damage.amount * 55) / 100);
+                    }
+                    else if (g_SavegamePtr->equippedWeapon == InvItemId_HuntingRifle)
+                    {
+                        /* Nightmare balance: nerf rifle damage to 85%. */
+                        npc->damage.amount = (q19_12)(((long long)npc->damage.amount * 85) / 100);
+                    }
+                }
+#endif
                 g_MapOverlayHdr.charaUpdateFuncs[npc->model.charaId](npc, g_CharaModelAnimsData[animDataInfoIdx].activeAnmHdr, boneCoords);
+#ifdef SH_PC_PORT
+                g_DeltaTime = nmSavedDt;
+#endif
 #ifdef SH_PC_PORT
                 /* Randomizer enemy-HP scale: the AI update above sets an enemy's
                  * health on its first tick; latch + multiply once (no-op off). */

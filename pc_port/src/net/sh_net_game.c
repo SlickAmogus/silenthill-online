@@ -880,8 +880,8 @@ static void ShNetG_CtrlTick(void)
         unsigned char r[5 + SHNET_CONSUMABLE_COUNT];
         int           k;
         r[0] = SHNET_CTRL_RULES;
-        r[1] = (unsigned char)(g_PcConfig.onlineEnemyDamagePct / 25);
-        r[2] = (unsigned char)(g_PcConfig.onlineEnemyHealthPct / 25);
+        r[1] = (unsigned char)(ShNet_CoopEnemyDamagePct() / 25);
+        r[2] = (unsigned char)(ShNet_CoopEnemyHealthPct() / 25);
         r[3] = (unsigned char)g_PcConfig.onlineSyncConsumables;
         r[4] = (unsigned char)g_PcConfig.onlineKeepItems;
         for (k = 0; k < SHNET_CONSUMABLE_COUNT; k++)
@@ -1298,6 +1298,11 @@ int ShNet_CoopGuestConsole(void)
  * is heard; health matters to a guest too, which runs the monsters around it. */
 int ShNet_CoopEnemyDamagePct(void)
 {
+    extern int g_PcNightmareAtmos;
+    if (g_PcNightmareAtmos)
+    {
+        return 150; /* Calibrated 1.5x co-op Nightmare damage */
+    }
     if (!ShSession_Active() || ShSession_IsHost())
     {
         return g_PcConfig.onlineEnemyDamagePct;
@@ -1307,6 +1312,14 @@ int ShNet_CoopEnemyDamagePct(void)
 
 int ShNet_CoopEnemyHealthPct(void)
 {
+    extern int g_PcNightmareAtmos;
+    if (g_PcNightmareAtmos)
+    {
+        int players = ShSession_Active() ? (ShSession_MemberCount() + 1) : 1;
+        if (players < 1) players = 1;
+        if (players > 4) players = 4;
+        return 125 + (players - 1) * 40; /* 1P: 125%, 2P: 165%, 3P: 205%, 4P: 245% */
+    }
     if (!ShSession_Active() || ShSession_IsHost())
     {
         return g_PcConfig.onlineEnemyHealthPct;
@@ -1771,7 +1784,8 @@ void ShNet_GameTick(void)
     /* The host's word on the game, for S_WORLD. */
     ShSession_RequestWorldFlags((g_PcConfig.onlineCoopLiving ? SHSESSION_WF_LIVING : 0) |
                                 ((g_PcConfig.onlineSyncConsumables + 1) << SHSESSION_WF_SYNC_SHIFT) |
-                                ((g_PcConfig.onlineKeepItems + 1) << SHSESSION_WF_KEEP_SHIFT));
+                                ((g_PcConfig.onlineKeepItems + 1) << SHSESSION_WF_KEEP_SHIFT) |
+                                (g_PcConfig.nightmareMode ? SHSESSION_WF_NIGHTMARE : 0));
 
     /* A partner's skin needs its own skeleton proportions to draw right;
      * load them off the disc the moment a partner shows up wearing one. */

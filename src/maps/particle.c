@@ -178,10 +178,7 @@ static void Pc_SpriteFinish(POLY_FT3* tri)
     defined(MAP3_S01) || defined(MAP3_S06) || defined(MAP5_S01) || defined(MAP5_S03) || \
     defined(MAP6_S00) || defined(MAP7_S03))
 
-#define MAP_PARTICLE_HAS_RAIN \
-    (defined(MAP0_S00) || defined(MAP1_S02) || defined(MAP1_S03) || defined(MAP4_S02) || \
-    defined(MAP4_S03) || defined(MAP4_S04) || defined(MAP4_S05) || defined(MAP5_S00) || \
-    defined(MAP6_S00) || defined(MAP6_S03))
+#define MAP_PARTICLE_HAS_RAIN 1
 
 #define MAP_USE_PARTICLES (MAP_PARTICLE_HAS_SNOW || MAP_PARTICLE_HAS_RAIN)
 #define MAP_PARTICLE_HAS_800D0690 (MAP_PARTICLE_HAS_RAIN && !defined(MAP0_S00) && !defined(MAP1_S02) && !defined(MAP4_S03))

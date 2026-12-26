@@ -46,7 +46,14 @@ void GameBoot_NpcInit(void) // 0x80034F18
     if (g_SysWork.field_234A)
     {
         g_MapOverlayHdr.enviromentSet(g_SysWork.field_2349, 127);
+#ifdef SH_PC_PORT
+        {
+            extern void PcNightmare_UpdateParticles(s32 arg0, s32 mapIdx, s32 arg2);
+            PcNightmare_UpdateParticles(0, g_SavegamePtr->mapIdx, 0);
+        }
+#else
         g_MapOverlayHdr.particlesUpdate(0, g_SavegamePtr->mapIdx, 0);
+#endif
     }
 
     GameBoot_NpcClear();
@@ -103,8 +110,13 @@ void GameBoot_InGameInit(void) // 0x80034FB8
             Game_MapRoomIdxUpdate();
         }
     }
-#endif
+    {
+        extern void PcNightmare_UpdateParticles(s32 arg0, s32 mapIdx, s32 arg2);
+        PcNightmare_UpdateParticles(0, mapOvlId, NO_VALUE);
+    }
+#else
     g_MapOverlayHdr.particlesUpdate(0, mapOvlId, NO_VALUE);
+#endif
 #ifdef SH_PC_PORT
     HARRY_CHECK("after particlesUpdate");
 #endif

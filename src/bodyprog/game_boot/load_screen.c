@@ -39,6 +39,17 @@ static void Math_MatrixTransform(VECTOR3* pos, SVECTOR* rot, GsCOORDINATE2* coor
 
 void Gfx_MapEffectsSet(s32 unused) // 0x80035B58
 {
+#ifdef SH_PC_PORT
+    {
+        extern int g_PcNightmareAtmos;
+        extern int PcNightmare_ShouldRain(s32 mapIdx);
+        if (g_PcNightmareAtmos)
+        {
+            g_MapOverlayHdr.field_16 = 2;
+            g_MapOverlayHdr.field_17 = PcNightmare_ShouldRain((s32)g_SavegamePtr->mapIdx) ? 6 : 0;
+        }
+    }
+#endif
     Gfx_MapEffectsAssign(&g_MapOverlayHdr);
     g_MapOverlayHdr.enviromentSet(g_MapOverlayHdr.field_17, g_MapOverlayHdr.field_16);
 }

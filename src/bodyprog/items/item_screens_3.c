@@ -1440,7 +1440,17 @@ void Gfx_Inventory_2dBackgroundDraw(s32* arg0) // 0x8004FBCC
         spA0 = 0x7F - temp_v1;
     }
 
+#ifdef SH_PC_PORT
+    {
+        extern int g_PcNightmareAtmos;
+        if (!g_PcNightmareAtmos)
+        {
+            Gfx_Inventory_HealthStatusDraw();
+        }
+    }
+#else
     Gfx_Inventory_HealthStatusDraw();
+#endif
     if (g_Inventory_SelectionBordersDraw == 8)
     {
         switch (*arg0)
