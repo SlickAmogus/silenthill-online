@@ -74,6 +74,10 @@ int Pc_MouseCursor_UiPos(int* outX, int* outY);
  * game's (mode-dependent) text-authoring space. */
 int Pc_MouseCursor_ViewportPos(float* outX, float* outY);
 
+/* Phones: the whole-screen rect the quick menu and the question box lay out in
+ * and ViewportPos is a fraction of while one is up. 0 = the picture, as ever. */
+int Pc_MouseCursor_MenuRect(int rect[4]);
+
 /* Left-button press edge / held state / right-button press edge this frame
  * (0 while disabled or outside the viewport). */
 int Pc_MouseCursor_LeftClicked(void);

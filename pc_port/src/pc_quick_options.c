@@ -831,7 +831,6 @@ static const char* qo_page_title(int page)
 /* ------------------------------------------------------------------ */
 
 enum { QO_CLOSED = 0, QO_OPENING, QO_SHOWN, QO_CLOSING };
-static int    s_simpleOffer; /* the dialog that is up is the presets offer */
 static int    s_phase;
 static Uint32 s_phaseStart;
 #define QO_OPEN_MS  160u
@@ -1883,23 +1882,6 @@ void Pc_QuickOptions_Close(void)
 
 static void qo_set_page(int page);
 
-/* The one-time offer of the quality presets (there is no launcher to make
- * it): the panel opens on its Graphics page with the question over it. */
-void Pc_QuickOptions_OfferSimple(void)
-{
-    if (Pc_BindPanel_IsOpen() || Pc_CharaSelect_IsOpen() || Pc_ConfirmDialog_IsOpen())
-        return;
-    if (s_phase == QO_CLOSED || s_phase == QO_CLOSING)
-        qo_open();
-    if (s_phase == QO_CLOSED || s_phase == QO_CLOSING)
-        return;
-    PcConfig_SimpleOfferShown();
-    qo_set_page(0);
-    s_simpleOffer = 1;
-    Pc_ConfirmDialog_Open("SIMPLE PRESETS",
-                          "Simple presets have been added to options, would you like to set these now?");
-}
-
 void Pc_QuickOptions_Toggle(void)
 {
     /* The panel owns input while it is up -- the bind being captured may be
@@ -2171,29 +2153,6 @@ void Pc_QuickOptions_Update(int up, int down, int left, int right,
     /* Reset all settings: R, both triggers, or the touch button, then the same
      * Yes/No as PC Options. The dialog reads the pointer itself. */
     Pc_ResetSettings_Track();
-    if (s_simpleOffer && Pc_ConfirmDialog_IsOpen())
-    {
-        /* Yes leaves the player on this page with the presets showing; No
-         * puts them back in the game. */
-        int res = Pc_ConfirmDialog_Update(left, right, confirm, close);
-        if (res == PC_CONFIRM_YES)
-        {
-            qo_beep(Sfx_MenuConfirm);
-            g_PcConfig.simpleMode = 1;
-            PcConfig_SaveKeyValue("simple_mode", "1");
-            s_viewRowsDirty = 1;
-            qo_set_page(0);
-            s_sel = 1; /* the Quality row */
-        }
-        else if (res == PC_CONFIRM_NO)
-        {
-            qo_beep(Sfx_MenuCancel);
-            Pc_QuickOptions_Close();
-        }
-        if (res != PC_CONFIRM_NONE)
-            s_simpleOffer = 0;
-        return;
-    }
     if (s_qoConfirmReset && Pc_ConfirmDialog_IsOpen())
     {
         extern void Pc_Options_ResetToDefaults(void);
@@ -2647,7 +2606,9 @@ void Pc_QuickOptions_Draw(void)
     GLint  prevProg = 0, prevVao = 0, prevBuf = 0, prevTex = 0, prevUnit = GL_TEXTURE0, prevAlign = 4;
     GLint  prevSrcRgb = GL_ONE, prevDstRgb = GL_ZERO, prevSrcA = GL_ONE, prevDstA = GL_ZERO;
     GLint  prevEqRgb = GL_FUNC_ADD, prevEqA = GL_FUNC_ADD;
-    GLboolean prevBlend, prevDepth, prevCull;
+    GLboolean prevBlend, prevDepth, prevCull, prevScissor;
+    GLint  prevVp[4];
+    int    fullWindow;
 
     if (s_phase == QO_CLOSED)
         return;
@@ -2657,6 +2618,8 @@ void Pc_QuickOptions_Draw(void)
         return;
 
     glGetIntegerv(GL_VIEWPORT, vp);
+    memcpy(prevVp, vp, sizeof(prevVp));
+    fullWindow = Pc_MouseCursor_MenuRect(vp);
     if (vp[2] <= 0 || vp[3] <= 0)
         return;
     vpW = (float)vp[2];
@@ -2736,6 +2699,12 @@ void Pc_QuickOptions_Draw(void)
     prevBlend = glIsEnabled(GL_BLEND);
     prevDepth = glIsEnabled(GL_DEPTH_TEST);
     prevCull  = glIsEnabled(GL_CULL_FACE);
+    prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+    if (fullWindow)
+    {
+        glViewport(vp[0], vp[1], vp[2], vp[3]);
+        glDisable(GL_SCISSOR_TEST);
+    }
 
     qo_gl_pump();
     qo_validate_cache();
@@ -3228,6 +3197,11 @@ restore:
     if (!prevBlend) glDisable(GL_BLEND);
     if (prevDepth)  glEnable(GL_DEPTH_TEST);
     if (prevCull)   glEnable(GL_CULL_FACE);
+    if (fullWindow)
+    {
+        glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+        if (prevScissor) glEnable(GL_SCISSOR_TEST);
+    }
     glUseProgram((GLuint)prevProg);
     glBindVertexArray((GLuint)prevVao);
     glBindBuffer(GL_ARRAY_BUFFER, (GLuint)prevBuf);
