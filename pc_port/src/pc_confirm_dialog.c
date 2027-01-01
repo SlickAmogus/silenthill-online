@@ -661,12 +661,16 @@ void Pc_ConfirmDialog_Draw(void)
     GLint  prevProg = 0, prevVao = 0, prevBuf = 0, prevTex = 0, prevUnit = GL_TEXTURE0, prevAlign = 4;
     GLint  prevSrcRgb = GL_ONE, prevDstRgb = GL_ZERO, prevSrcA = GL_ONE, prevDstA = GL_ZERO;
     GLint  prevEqRgb = GL_FUNC_ADD, prevEqA = GL_FUNC_ADD;
-    GLboolean prevBlend, prevDepth, prevCull;
+    GLboolean prevBlend, prevDepth, prevCull, prevScissor;
+    GLint  prevVp[4];
+    int    fullWindow;
 
     if (s_phase == CD_CLOSED)
         return;
 
     glGetIntegerv(GL_VIEWPORT, vp);
+    memcpy(prevVp, vp, sizeof(prevVp));
+    fullWindow = Pc_MouseCursor_MenuRect(vp);
     if (vp[2] <= 0 || vp[3] <= 0)
         return;
     vpW = (float)vp[2];
@@ -692,6 +696,12 @@ void Pc_ConfirmDialog_Draw(void)
     prevBlend = glIsEnabled(GL_BLEND);
     prevDepth = glIsEnabled(GL_DEPTH_TEST);
     prevCull  = glIsEnabled(GL_CULL_FACE);
+    prevScissor = glIsEnabled(GL_SCISSOR_TEST);
+    if (fullWindow)
+    {
+        glViewport(vp[0], vp[1], vp[2], vp[3]);
+        glDisable(GL_SCISSOR_TEST);
+    }
 
     cd_gl_pump();
 
@@ -905,6 +915,11 @@ restore:
     if (!prevBlend) glDisable(GL_BLEND);
     if (prevDepth)  glEnable(GL_DEPTH_TEST);
     if (prevCull)   glEnable(GL_CULL_FACE);
+    if (fullWindow)
+    {
+        glViewport(prevVp[0], prevVp[1], prevVp[2], prevVp[3]);
+        if (prevScissor) glEnable(GL_SCISSOR_TEST);
+    }
     glUseProgram((GLuint)prevProg);
     glBindVertexArray((GLuint)prevVao);
     glBindBuffer(GL_ARRAY_BUFFER, (GLuint)prevBuf);

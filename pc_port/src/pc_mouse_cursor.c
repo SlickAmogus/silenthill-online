@@ -194,6 +194,49 @@ static void Mc_PinPointerToPuzzleCursor(float tipX, float tipY)
  * pointer stays withheld until the finger or button that closed it lifts. */
 static int s_captured, s_ownerRead;
 
+/* On a phone the quick menu and the question box take the whole screen whatever
+ * shape the picture is. Laid out in the picture, they shrank with it when the
+ * Original preset turned it 4:3, under the finger that had just changed it, and
+ * the controls that had been there were now in the black bars, which take no
+ * taps. Returns 1 and the rect (render pixels) when that applies. */
+#if defined(__ANDROID__) || defined(SH_IOS)
+#define MC_MENUS_FULL_WINDOW 1
+#else
+#define MC_MENUS_FULL_WINDOW 0
+#endif
+
+int Pc_MouseCursor_MenuRect(int rect[4])
+{
+    extern int g_windowWidth, g_windowHeight;
+    extern int Pc_CharaSelect_IsOpen(void);
+
+    /* Native resolution draws the overlays onto the window, past the scaling. */
+    if (!MC_MENUS_FULL_WINDOW || g_PcConfig.nativeResolution || g_windowWidth <= 0 || g_windowHeight <= 0)
+        return 0;
+    /* These two stand in for the quick menu and lay out against the picture. */
+    if (!Pc_ConfirmDialog_IsOpen() &&
+        (!Pc_QuickOptions_IsOpen() || Pc_BindPanel_IsOpen() || Pc_CharaSelect_IsOpen()))
+        return 0;
+    rect[0] = 0;
+    rect[1] = 0;
+    rect[2] = g_windowWidth;
+    rect[3] = g_windowHeight;
+    return 1;
+}
+
+/* A picture fraction as a fraction of that rect; *inView follows. */
+static void Mc_ToMenuRect(float* fx, float* fy, int* inView)
+{
+    int menu[4], x, y, w, h;
+
+    if (!Pc_MouseCursor_MenuRect(menu))
+        return;
+    PsyX_GetDisplayViewport(&x, &y, &w, &h);
+    *fx     = ((float)x + *fx * (float)w) / (float)menu[2];
+    *fy     = ((float)y + *fy * (float)h) / (float)menu[3];
+    *inView = *fx >= 0.0f && *fx <= 1.0f && *fy >= 0.0f && *fy <= 1.0f;
+}
+
 static int Mc_Captured(void)
 {
     return s_captured && !s_ownerRead;
@@ -383,10 +426,20 @@ static void Mc_TouchUpdate(void)
         PsyX_GetScreenSize(&winW, &winH);
         s_tInView = PsyX_MapWindowToViewport((int)(nx * (float)winW),
                                              (int)(ny * (float)winH), &vx, &vy);
+        {
+            const float px = vx, py = vy;
+
+            Mc_ToMenuRect(&vx, &vy, &s_tInView);
+            if (s_tInView)
+            {
+                s_tvx = vx;
+                s_tvy = vy;
+            }
+            vx = px;
+            vy = py;
+        }
         if (s_tInView)
         {
-            s_tvx = vx;
-            s_tvy = vy;
             s_tgx = vx * (float)g_GameWork.gsScreenWidth;
             s_tgy = vy * (float)g_GameWork.gsScreenHeight
                     - (float)(g_GameWork.gsScreenHeight / 2)
@@ -593,6 +646,7 @@ void Pc_MouseCursor_FrameUpdate(void)
     s_inView = PsyX_MapWindowToViewport(mx, my, &fx, &fy);
     s_vx = fx;
     s_vy = fy;
+    Mc_ToMenuRect(&s_vx, &s_vy, &s_inView);
     /* Mouse -> menu text-authoring space. Height differs by framebuffer mode:
      * 448 (interlaced menus) / 224 (progressive in-game), read live. */
     s_gx = fx * (float)g_GameWork.gsScreenWidth;
@@ -908,7 +962,8 @@ void Pc_MouseCursor_GlDraw(void)
         return;
 #endif
 
-    PsyX_GetDisplayViewport(&pic[0], &pic[1], &pic[2], &pic[3]);
+    if (!Pc_MouseCursor_MenuRect(pic))
+        PsyX_GetDisplayViewport(&pic[0], &pic[1], &pic[2], &pic[3]);
     if (pic[2] <= 0 || pic[3] <= 0)
         return;
 
