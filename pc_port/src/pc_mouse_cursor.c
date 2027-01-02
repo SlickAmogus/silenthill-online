@@ -208,11 +208,11 @@ static int s_captured, s_ownerRead;
 
 int Pc_MouseCursor_MenuRect(int rect[4])
 {
+    extern int g_PcNativeRender;
     extern int g_windowWidth, g_windowHeight;
     extern int Pc_CharaSelect_IsOpen(void);
 
-    /* Native resolution draws the overlays onto the window, past the scaling. */
-    if (!MC_MENUS_FULL_WINDOW || g_PcConfig.nativeResolution || g_windowWidth <= 0 || g_windowHeight <= 0)
+    if (!MC_MENUS_FULL_WINDOW || g_windowWidth <= 0 || g_windowHeight <= 0)
         return 0;
     /* These two stand in for the quick menu and lay out against the picture. */
     if (!Pc_ConfirmDialog_IsOpen() &&
@@ -222,7 +222,10 @@ int Pc_MouseCursor_MenuRect(int rect[4])
     rect[1] = 0;
     rect[2] = g_windowWidth;
     rect[3] = g_windowHeight;
-    return 1;
+    /* Native resolution draws the overlays onto the window, past the scaling. */
+    if (g_PcNativeRender)
+        PsyX_GetPresentSize(&rect[2], &rect[3]);
+    return rect[2] > 0 && rect[3] > 0;
 }
 
 /* A picture fraction as a fraction of that rect; *inView follows. */
@@ -232,7 +235,15 @@ static void Mc_ToMenuRect(float* fx, float* fy, int* inView)
 
     if (!Pc_MouseCursor_MenuRect(menu))
         return;
-    PsyX_GetDisplayViewport(&x, &y, &w, &h);
+    {
+        extern int  g_PcNativeRender;
+        extern void PsyX_GetPresentedPicture(int* outX, int* outY, int* outW, int* outH);
+
+        if (g_PcNativeRender)
+            PsyX_GetPresentedPicture(&x, &y, &w, &h);
+        else
+            PsyX_GetDisplayViewport(&x, &y, &w, &h);
+    }
     *fx     = ((float)x + *fx * (float)w) / (float)menu[2];
     *fy     = ((float)y + *fy * (float)h) / (float)menu[3];
     *inView = *fx >= 0.0f && *fx <= 1.0f && *fy >= 0.0f && *fy <= 1.0f;
