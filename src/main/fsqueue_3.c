@@ -369,6 +369,17 @@ static FILE* Loose_FOpen(const char* path, const char* mode)
     return f;
 }
 
+/* Whether the language pack in use has its own copy of this loose file. */
+int Pc_LooseIsLangFile(const char* path)
+{
+    FILE* f = Loose_LangFOpen(path, "rb");
+
+    if (f == NULL)
+        return 0;
+    fclose(f);
+    return 1;
+}
+
 /* pc_big_lm.c probes the same loose namespace; export the open so the Linux
  * case-insensitive fallback lives in one place. */
 FILE* Pc_LooseFOpen(const char* path, const char* mode)
@@ -799,11 +810,15 @@ bool Fs_QueueTickRead(s_FsQueueEntry* entry)
          *   2. "<basename>.png"   e.g. DRU02F.png       (extension replaced —
          *      the intuitive name for replacing DRU02F.TIM with a PNG). */
         int pngOverride = 0;
+        /* A texture pack's enlarged copy of the letters is not a font pack
+         * (Font_LoosePackIgnored): the disc's own atlas loads, and the
+         * built-in font draws over it. */
+        const int looseOff = (int)(file - &g_FileTable[0]) == FILE_1ST_FONT16_TIM && Font_LoosePackIgnored();
         /* Only TIM reads run Fs_QueuePostLoadTim — the sole pop site for the
          * hi-res stash. Probing for a non-TIM entry both leaks a HiresPending
          * slot forever and lets a texture pack's stem PNG (CHARA/HERO.png)
          * suppress the loose byte-replace of a same-stem ILM. */
-        if (entry->postLoad == FsQueuePostLoadType_Tim)
+        if (entry->postLoad == FsQueuePostLoadType_Tim && !looseOff)
         {
             char pngPath[176];
             FILE* pf;
@@ -884,7 +899,7 @@ bool Fs_QueueTickRead(s_FsQueueEntry* entry)
             }
         }
 
-        lf = pngOverride ? NULL : Loose_FOpen(loosePath, "rb");
+        lf = (pngOverride || looseOff) ? NULL : Loose_FOpen(loosePath, "rb");
         if (lf != NULL)
         {
             size_t bufSize = (size_t)ALIGN(file->blockCount * FS_BLOCK_SIZE, FS_SECTOR_SIZE);
@@ -1904,7 +1919,14 @@ bool Fs_QueuePostLoadTim(s_FsQueueEntry* entry)
          * different pack palette, so match and compose per row and register
          * each under its own clut coordinate; rows without pack entries
          * simply fall back to the native art. */
-        if (!looseHires && discBitDepth > 0 && TexPack_HasEntries())
+        if (!looseHires && discBitDepth > 0 && TexPack_HasEntries() &&
+            /* Not the letters: a pack that upscales every texture has the font
+             * among them by its hash, which nobody looking through the pack can
+             * find, and enlarged disc letters are worse than the disc's own and
+             * than the built-in font they kept from drawing. A font mod is a
+             * loose file and was handled above. */
+            !(FSQ_INFO_VALID(entry->info) && (int)(entry->info - &g_FileTable[0]) == FILE_1ST_FONT16_TIM &&
+              Font_PackLettersOff()))
         {
             int clutW = (haveClut && tim.crect != NULL) ? (int)tim.crect->w : 0;
             int rows  = haveClut ? (int)clutRect.h : 1;
