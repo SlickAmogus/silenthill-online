@@ -34,6 +34,7 @@
  */
 
 #include "pc_qol_update.h"
+#include "pc_qol_mods.h"
 
 #if defined(__ANDROID__) || defined(SH_IOS) || defined(__EMSCRIPTEN__)
 
@@ -46,6 +47,13 @@ int Pc_QolUpdate_TitleFrame(int left, int right, int confirm, int cancel)
 int Pc_QolUpdate_IsOpen(void)
 {
     return 0;
+}
+
+/* No Mod Manager library on these: the in-game list is what installs a mod. */
+int Pc_QolLib_IsInstalled(const char* id, const char* file)
+{
+    (void)file;
+    return Pc_QolMods_IsInstalledId(id);
 }
 
 #else

@@ -16,6 +16,7 @@
 
 /* 1 while the window (or the first-boot prompt) is up and owns input. */
 int  Pc_QolMods_IsOpen(void);
+int  Pc_QolMods_IsInstalledId(const char* id);
 
 /* The platform options row: open the mod list. */
 void Pc_QolMods_OpenList(void);
