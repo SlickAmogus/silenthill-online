@@ -1094,6 +1094,8 @@ void ShNet_PartnerLightsUpdate(int allowed, int roomDark)
     const int    lightsMax = 4;
     const float  gain      = g_PsyX_FlashlightIntensity * (roomDark ? 1.0f : SHNET_PL_LIT_ROOM_GAIN);
     int          n = 0, i, mc, myMap;
+    int          lit[SHSESSION_MAX_MEMBERS], litN = 0;
+    long long    litD2[SHSESSION_MAX_MEMBERS];
 
     g_PsyX_PartnerLightColor[0] = 1.00f * gain;
     g_PsyX_PartnerLightColor[1] = 0.95f * gain;
@@ -1103,15 +1105,36 @@ void ShNet_PartnerLightsUpdate(int allowed, int roomDark)
     {
         myMap = (int)g_SavegamePtr->mapIdx;
         mc    = ShSession_MemberCount();
-        for (i = 0; i < mc && n < lightsMax; i++)
+        /* The renderer has fewer cones than a full room has partners: the
+         * nearest ones get them. */
+        for (i = 0; i < mc && litN < SHSESSION_MAX_MEMBERS; i++)
         {
             const ShSessionMember* m = ShSession_Member(i);
             ShSessionPoseNow       pn;
-            s32                    lx, ly, lz, fx, fy, fz;
+            long long              dx, dz, d2;
+            int                    j;
 
             if (!m || m->poseMs == 0 || m->mapIdx != myMap) continue;
             if ((m->flags & (SHNET_PF_FLASHLIGHT | SHNET_PF_ALIVE)) != (SHNET_PF_FLASHLIGHT | SHNET_PF_ALIVE)) continue;
             if (!ShSession_MemberPoseNow(i, &pn)) continue;
+            dx = (long long)pn.x - g_SysWork.playerWork.player.position.vx;
+            dz = (long long)pn.z - g_SysWork.playerWork.player.position.vz;
+            d2 = dx * dx + dz * dz;
+            for (j = litN; j > 0 && litD2[j - 1] > d2; j--)
+            {
+                lit[j]   = lit[j - 1];
+                litD2[j] = litD2[j - 1];
+            }
+            lit[j]   = i;
+            litD2[j] = d2;
+            litN++;
+        }
+        for (i = 0; i < litN && n < lightsMax; i++)
+        {
+            ShSessionPoseNow pn;
+            s32              lx, ly, lz, fx, fy, fz;
+
+            if (!ShSession_MemberPoseNow(lit[i], &pn)) continue;
 
             fx = Math_Sin(pn.rotY);
             fz = Math_Cos(pn.rotY);

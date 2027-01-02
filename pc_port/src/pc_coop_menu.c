@@ -116,6 +116,22 @@ int g_PcCoopGame;
  * written back to config just before the lobby is opened (the worker reads them
  * there -- see ShSession_Tick's wantHost handler). */
 static int s_setMaxPlayers = 4;
+
+/* Rooms are made and tested for four; the seats above that are offered as
+ * experimental, and the row says so. */
+#define COOP_PLAYERS_TESTED 4
+
+static int Coop_ClampPlayers(int n)
+{
+    return n < 2 ? 2 : n > SHSESSION_MAX_MEMBERS ? SHSESSION_MAX_MEMBERS : n;
+}
+
+static void Coop_StepPlayers(int dir)
+{
+    s_setMaxPlayers += dir;
+    if (s_setMaxPlayers > SHSESSION_MAX_MEMBERS) s_setMaxPlayers = 2;
+    if (s_setMaxPlayers < 2)                     s_setMaxPlayers = SHSESSION_MAX_MEMBERS;
+}
 static int s_setPublic     = 0;
 static int s_setLiving     = 0; /* part of the living world, or private */
 /* Where to host: 0 = this PC (relay runs in-process), 1 = my configured server,
@@ -702,9 +718,7 @@ int Pc_CoopMenu_IsOpen(void)
 
 static void Coop_EnterHostSetup(void)
 {
-    s_setMaxPlayers = g_PcConfig.onlineSteamMaxPlayers;
-    if (s_setMaxPlayers < 2) s_setMaxPlayers = 2;
-    if (s_setMaxPlayers > 4) s_setMaxPlayers = 4;
+    s_setMaxPlayers = Coop_ClampPlayers(g_PcConfig.onlineSteamMaxPlayers);
     s_setPublic   = g_PcConfig.onlineSteamPublic ? 1 : 0; /* what this host chose last time */
     s_setLiving   = g_PcConfig.onlineCoopLiving ? 1 : 0; /* private unless the host chose otherwise */
     Coop_RefreshSaves(); /* default: start a fresh game */
@@ -805,10 +819,8 @@ void Pc_CoopMenu_RequestReboot(const void* savegame)
  * came through the living world, so the shared game stays part of it. */
 int Pc_CoopMenu_InviteHost(void)
 {
-    int max = g_PcConfig.onlineSteamMaxPlayers;
+    const int max = Coop_ClampPlayers(g_PcConfig.onlineSteamMaxPlayers);
     if (!g_PcConfig.onlineServer[0] || (ShSession_Active() && !ShSession_IsHost())) return 0;
-    if (max < 2) max = 2;
-    if (max > 4) max = 4;
     g_PcConfig.onlineCoopLiving = 1;
     PcConfig_SaveKeyValue("online_coop_living_world", "1");
     s_hostMode = COOP_HOST_SERVER;
@@ -1141,9 +1153,7 @@ static void Coop_StartHosting(void)
 static void Coop_EnterSplit(void)
 {
     Coop_RefreshSaves();
-    s_setMaxPlayers = g_PcConfig.onlineSteamMaxPlayers;
-    if (s_setMaxPlayers < 2) s_setMaxPlayers = 2;
-    if (s_setMaxPlayers > 4) s_setMaxPlayers = 4;
+    s_setMaxPlayers = Coop_ClampPlayers(g_PcConfig.onlineSteamMaxPlayers);
     s_setPublic = 1;
     s_setLiving = g_PcConfig.onlineCoopLiving ? 1 : 0;
     s_splitLaunch = 0;
@@ -1483,7 +1493,8 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
                                                                   : "This PC";
             snprintf(out, cap, "Host on:  %s", where);
         }
-        else if (i == 1) snprintf(out, cap, "Max Players:  %d", s_setMaxPlayers);
+        else if (i == 1) snprintf(out, cap, "Max Players:  %d%s", s_setMaxPlayers,
+                                  s_setMaxPlayers > COOP_PLAYERS_TESTED ? "  (experimental)" : "");
         else if (i == 2) snprintf(out, cap, "Room List:  %s", s_setPublic ? "Listed" : "Hidden (code only)");
         else if (i == 3) snprintf(out, cap, "Living World:  %s", s_setLiving ? "Shown" : "Private");
         else if (i == 4)
@@ -1533,7 +1544,8 @@ void Pc_CoopMenu_RowText(int i, char* out, int cap)
         break;
 
     case COOP_PAGE_SPLIT_ONLINE:
-        if (i == 0)      snprintf(out, cap, "Max Players:  %d", s_setMaxPlayers);
+        if (i == 0)      snprintf(out, cap, "Max Players:  %d%s", s_setMaxPlayers,
+                                  s_setMaxPlayers > COOP_PLAYERS_TESTED ? "  (experimental)" : "");
         else if (i == 1) snprintf(out, cap, "Room List:  %s", s_setPublic ? "Listed" : "Hidden (code only)");
         else if (i == 2) snprintf(out, cap, "Living World:  %s", s_setLiving ? "Shown" : "Private");
         else             snprintf(out, cap, "Back");
@@ -2059,7 +2071,7 @@ static void Coop_Confirm(void)
         /* Setting rows cycle on confirm; no left/right needed. */
         const int r = Coop_SetupRow(s_sel);
         if (r == 0)      { if (!COOP_WEB) s_hostMode = (s_hostMode + 1) % 3; }
-        else if (r == 1) { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
+        else if (r == 1) { Coop_StepPlayers(1); }
         else if (r == 2) { s_setPublic = !s_setPublic; }
         else if (r == 3) { s_setLiving = !s_setLiving; }
         else if (r == 4) { Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", 1); }
@@ -2102,7 +2114,7 @@ static void Coop_Confirm(void)
         break;
 
     case COOP_PAGE_SPLIT_ONLINE:
-        if (s_sel == 0)      { s_setMaxPlayers = (s_setMaxPlayers >= 4) ? 2 : s_setMaxPlayers + 1; }
+        if (s_sel == 0)      { Coop_StepPlayers(1); }
         else if (s_sel == 1) { s_setPublic = !s_setPublic; }
         else if (s_sel == 2) { s_setLiving = !s_setLiving; }
         else                 { s_page = COOP_PAGE_SPLIT; s_sel = 7; }
@@ -2447,7 +2459,7 @@ static int Coop_Adjust(int dir)
         switch (Coop_SetupRow(s_sel))
         {
         case 0: if (!COOP_WEB) s_hostMode = (s_hostMode + 3 + dir) % 3; return 1;
-        case 1: s_setMaxPlayers += dir; if (s_setMaxPlayers > 4) s_setMaxPlayers = 2; if (s_setMaxPlayers < 2) s_setMaxPlayers = 4; return 1;
+        case 1: Coop_StepPlayers(dir); return 1;
         case 2: s_setPublic = !s_setPublic; return 1;
         case 3: s_setLiving = !s_setLiving; return 1;
         case 4: Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", dir); return 1;
@@ -2461,7 +2473,7 @@ static int Coop_Adjust(int dir)
     case COOP_PAGE_SPLIT_ONLINE:
         switch (s_sel)
         {
-        case 0: s_setMaxPlayers += dir; if (s_setMaxPlayers > 4) s_setMaxPlayers = 2; if (s_setMaxPlayers < 2) s_setMaxPlayers = 4; return 1;
+        case 0: Coop_StepPlayers(dir); return 1;
         case 1: s_setPublic = !s_setPublic; return 1;
         case 2: s_setLiving = !s_setLiving; return 1;
         default: return 0;

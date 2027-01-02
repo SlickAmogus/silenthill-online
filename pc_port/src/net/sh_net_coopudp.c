@@ -25,7 +25,7 @@
 #include <SDL.h> /* SDL_CreateThread for the embedded relay */
 
 #define COOPUDP_MAX_MEMBERS 8
-#define COOPUDP_RX_RING     64
+#define COOPUDP_RX_RING     256 /* seven partners send up to ~600 a second between them */
 #define COOPUDP_MAX_ROOMS   256 /* the server pages 40 to a datagram; we walk the pages */
 
 #define COOPUDP_HELLO_MS    1000u
