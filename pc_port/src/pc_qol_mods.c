@@ -266,6 +266,23 @@ static void qm_load_installed(void)
 
 static void qm_unmark_installed(const s_QmMod* m);
 
+/* Straight from the installed list, so it answers before the catalog is read. */
+int Pc_QolMods_IsInstalledId(const char* id)
+{
+    char   line[160];
+    size_t idLen = strlen(id);
+    int    found = 0;
+    FILE*  f     = fopen(QM_INSTALLED, "rb");
+
+    if (f == NULL)
+        return 0;
+    while (!found && fgets(line, sizeof(line), f))
+        found = strncmp(line, id, idLen) == 0 &&
+                (line[idLen] == ' ' || line[idLen] == '\n' || line[idLen] == '\r' || line[idLen] == '\0');
+    fclose(f);
+    return found;
+}
+
 static void qm_mark_installed(s_QmMod* m)
 {
 #if QM_DESKTOP
