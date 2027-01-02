@@ -308,7 +308,9 @@ u8 D_800DF570[256] = {0};
  * and ASan-aborts on the boss. 16*256 covers 16 elements on any arch. */
 u8 D_800DF580[16 * 256] = {0};
 u8 D_800DFAB8[256] = {0};
-u8 D_800DFAC2[256] = {0};
+/* 1 on the disc (MAP0_S00.BIN, 0x1654A): the camera cuts back behind Harry after
+ * he spots Cheryl in the fog. With 0 it glided there. */
+u8 D_800DFAC2[256] = {1};
 /* D_800DFAC4 (alley camera warp flag), D_800DFAC8 (voice cmd table) now
  * defined with proper binary-extracted values in map0_s00_extracted_data.c. */
 u8 D_800DFACC[256] = {0};
@@ -340,7 +342,10 @@ s32 D_800DFB28[] = {
 };
 s32 D_800DFB40 = -1;
 u8 D_800DFB44[256] = {0};
-u8 D_800DFB48[256] = {0};
+/* The lighter's flicker speeds, 0x40 0x30 0x40 on the disc (MAP0_S00.BIN, 0x165D0).
+ * func_800DD0CC only draws new ones when a counter times these runs over: with
+ * zeros it never did, and the light stood still at 4.0. */
+u8 D_800DFB48[256] = {0x40, 0x30, 0x40, 0x90};
 u8 D_800DFB54[256] = {0};
 u8 D_800DFB5C[256] = {0};
 u8 D_800DFB60[256] = {0};

@@ -77,7 +77,13 @@ static const s8 D_80025EB0[] = {
 
 void Game_TimerUpdate(void) // 0x8004C8DC
 {
+#ifdef SH_PC_PORT
+    /* 290 hours in ticks does not fit an int: Q12()'s float-to-int cast gave INT_MAX
+     * here, so the timer ran over every 145.6 hours and such saves counted double. */
+    #define TIME_290_HOURS        ((u32)(290 * 60 * 60) * 4096u)
+#else
     #define TIME_290_HOURS        Q12((290.0f * 60.0f) * 60.0f)
+#endif
     #define TIME_130_HOURS        Q12((130.0f * 60.0f) * 60.0f)
     #define TIME_290_OVERFLOW_MAX 3 // `add290Hours` has max value of 3.
 

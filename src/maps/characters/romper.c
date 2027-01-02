@@ -1834,8 +1834,21 @@ void sharedFunc_800E9714_2_s02(s_SubCharacter* romper)
 
     sharedFunc_800D2E9C_0_s00(&newPosX, &newPosZ, &headingAngle);
 
+#ifdef SH_PC_PORT
+    /* A romper that strikes standing still, or on the very spot it leaps to, divides
+     * by zero here. x86 stops the game on that; a MIPS divide gives -1 (or 1 for a
+     * negative dividend) and the clamps below make a step of it. Same outcome here. */
+    {
+        s32 dist2 = FP_TO(Math_Vector2MagCalcSafeQ6(newPosX - romper->position.vx, newPosZ - romper->position.vz), Q12_SHIFT) << 1;
+        s32 speed = FP_TO(moveSpeed, Q12_SHIFT);
+
+        temp_v0       = (moveSpeed != 0) ? (dist2 / moveSpeed) : ((dist2 >= 0) ? -1 : 1);
+        moveSpeedStep = (temp_v0 != 0) ? (speed / temp_v0) : ((speed >= 0) ? -1 : 1);
+    }
+#else
     temp_v0 = (FP_TO(Math_Vector2MagCalcSafeQ6(newPosX - romper->position.vx, newPosZ - romper->position.vz), Q12_SHIFT) << 1) / moveSpeed;
     moveSpeedStep  = FP_TO(moveSpeed, Q12_SHIFT) / temp_v0;
+#endif
 
     if (moveSpeedStep < Q12(0.0f))
     {

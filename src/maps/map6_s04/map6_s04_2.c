@@ -4028,7 +4028,14 @@ void func_800E6CB8(void) // 0x800E6CB8
         sp30.vx = Q12(8.7f);
         sp30.vy = Q12_MULT(Math_Cos(sp28.vx), Q12(11.25f)) - Q12(13.8f);
         sp30.vz = Q12_MULT(Math_Sin(sp28.vx), Q12(11.25f)) - Q12(28.0f);
+#ifdef SH_PC_PORT
+        /* Five gondolas, four angles: on the console the fifth reads the word after
+         * them, the first one's speed. Here the array is a stub with nothing behind it,
+         * and the fifth gondola hung still. */
+        sp40.vx = FP_FROM((i < 4) ? D_800EBB10[i] : D_800EBB20[0], Q12_SHIFT);
+#else
         sp40.vx = FP_FROM(D_800EBB10[i], Q12_SHIFT);
+#endif
 
         if (Vw_AabbVisibleInScreenCheck(MIN_OFFSET(sp30.vx, Q12(1.0f), Q12(1.0f)),
                                         MAX_OFFSET(sp30.vx, Q12(1.0f), Q12(1.0f)),

@@ -92,7 +92,9 @@ extern const unsigned char* g_PcMoveKeys; /* zeroed while a text field is open (
 #include "bodyprog/memcard.h"
 #include "bodyprog/sound/sound_system.h"
 #include "screens/b_konami/b_konami.h"
+#ifdef SH_PC_PORT
 #include "control_style.h"
+#endif
 
 #include "bodyprog/memcard.h"
 #include "bodyprog/sys/game_main.h"
@@ -2109,7 +2111,6 @@ void GameState_Boot_Update(void) // 0x80032D1C
  * otherwise the chain is truncated mid-walk and the picked-up item
  * disappears. */
 extern void GsSortOt_GetSubrootBounds(uintptr_t* lo, uintptr_t* hi);
-#endif
 
 /* ---- world GTE anchor ------------------------------------------------------
  * Console vertical anchor. Disassembled 2026-08-29: GsInit3D (0x8009543C)
@@ -2195,6 +2196,7 @@ s32 Pc_WorldAnchorOfy(void)
 
     return PC_GTE_BASE_OFY;
 }
+#endif
 
 #ifdef SH_PC_PORT
 /* The quick menu zeroes g_Controller0->heldBtnFlags after it reads them so
@@ -3126,7 +3128,6 @@ void MainLoop(void) // 0x80032EE0
             ML_TRACE("Fs_QueueUpdate");
             Fs_QueueUpdate();
         }
-        s_sfFsqEnd = (unsigned int)SDL_GetTicks();
 #endif
 
         ML_TRACE("func_80089128");
