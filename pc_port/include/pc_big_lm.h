@@ -56,6 +56,7 @@ void Pc_BigLm_RegisterExternal(s32 key, const void* buf, size_t cap);
 /* fsqueue_3.c's loose fopen (Linux case-insensitive fallback), exported so
  * the big-model probe sees exactly the same on-disk namespace. */
 FILE* Pc_LooseFOpen(const char* path, const char* mode);
+int   Pc_LooseIsLangFile(const char* path);
 
 #ifdef __cplusplus
 }
