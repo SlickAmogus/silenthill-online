@@ -1131,6 +1131,9 @@ static void qm_auto_queue(void)
         int      files;
         if (!m->installed || !m->sha256[0])
             continue;
+        /* The game draws an HD font of its own: nobody needs a new copy of these. */
+        if (strcmp(m->id, "hd-font-eu") == 0 || strcmp(m->id, "hd-font-us") == 0)
+            continue;
         files = m->verify ? qm_verify(m) : -1;
         if (files == 0 || (files < 0 && qm_texture_zip_missing(m)))
             s_queue[s_queueLen++] = i;

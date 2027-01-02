@@ -915,12 +915,6 @@ void PcConfig_SimplePresetApply(int preset);
 /* A preset applied before the window existed (a new player's) sets its render
  * scale here, once the display's size is known. Call after PsyX_Initialise. */
 void PcConfig_SimpleAfterVideo(void);
-/* Builds with no launcher (phones, the browser): 1 while a player whose config
- * is from before the presets has yet to be told about them, once ever. */
-extern int g_PcSimpleOfferPending;
-/* The offer is on screen: never ask again. */
-void PcConfig_SimpleOfferShown(void);
-
 /* Set the FMV/voice (XA) master volume [0,1]: clamps, updates g_PcConfig +
  * the live XA source gain, and persists `xa_volume`. Used by the options menu
  * and the `xavolume` console command. */

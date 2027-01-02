@@ -510,8 +510,7 @@ static const struct { const char* key; size_t off; } s_GlobalBinds[] = {
     { "key_exit_game",     offsetof(s_PcConfig, keyExitGame)     },
 };
 
-/* No launcher on these: the game itself starts new players on a preset and
- * tells existing ones the presets exist. */
+/* No launcher on these: the game itself starts new players on a preset. */
 #if defined(__EMSCRIPTEN__) || defined(__ANDROID__) || defined(SH_IOS)
 #define PC_SIMPLE_IN_GAME_ONLY 1
 #else
@@ -532,9 +531,7 @@ static const struct { const char* key; size_t off; } s_GlobalBinds[] = {
 #define PC_SIMPLE_KEEPS_SIZE 0
 #endif
 
-static int s_sawSimpleMode;  /* the config names simple_mode */
 static int s_sawRayTracing;  /* the config names ray_tracing */
-static int s_simpleOffered;  /* simple_offered: the presets offer has been shown */
 static void PcConfig_SimpleNewPlayer(void);
 
 /* Remembered at load time so PcConfig_SaveMapName writes the same file. */
@@ -2101,11 +2098,6 @@ else if (strcmp(key, "enable_plugins") == 0)
         else if (strcmp(key, "simple_mode") == 0)
         {
             g_PcConfig.simpleMode = (atoi(value) != 0);
-            s_sawSimpleMode       = 1;
-        }
-        else if (strcmp(key, "simple_offered") == 0)
-        {
-            s_simpleOffered = (atoi(value) != 0);
         }
         else if (strcmp(key, "unlimited_enemies") == 0)
         {
@@ -2521,12 +2513,6 @@ else if (strcmp(key, "enable_plugins") == 0)
         PcConfig_SaveKeyValue("ray_tracing", "1");
     }
 
-    /* Asked on every start until it has been shown once, so quitting before
-     * reaching the game does not lose it. A config that names the mode has
-     * already been set by its player. */
-    if (PC_SIMPLE_IN_GAME_ONLY && !s_sawSimpleMode && !s_simpleOffered)
-        g_PcSimpleOfferPending = 1;
-
     fprintf(stderr, "[CONFIG] Resolution: %dx%d, Fullscreen: %d, DisableCulling: %d, Map: %s\n",
             g_PcConfig.windowWidth, g_PcConfig.windowHeight,
             g_PcConfig.fullscreen, g_PcConfig.disableCulling, g_PcConfig.mapName);
@@ -2535,25 +2521,13 @@ else if (strcmp(key, "enable_plugins") == 0)
 /* ---- quality presets (simple mode) ----
  * The launcher has the same table (Form1.Simple.cs): keep the two alike. */
 
-int g_PcSimpleOfferPending = 0;
-
-void PcConfig_SimpleOfferShown(void)
-{
-    g_PcSimpleOfferPending = 0;
-    s_simpleOffered        = 1;
-    PcConfig_SaveKeyValue("simple_offered", "1");
-}
-
 /* A player with no settings of their own yet starts in simple mode on
  * Enhanced: Normal. An Xbox One started on Low Spec until the texture pool
  * array took the draw calls down; it runs Normal now. */
 static void PcConfig_SimpleNewPlayer(void)
 {
     g_PcConfig.simpleMode = 1;
-    s_sawSimpleMode       = 1;
-    s_simpleOffered       = 1;
     PcConfig_SaveKeyValue("simple_mode", "1");
-    PcConfig_SaveKeyValue("simple_offered", "1");
     PcConfig_SimplePresetApply(PC_SIMPLE_NORMAL);
 }
 
