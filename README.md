@@ -1,6 +1,6 @@
 # Silent Hill Online
 
-Silent Hill Online (SH:O) is the multiplayer edition of the Silent Hill native PC port. It plays the same game as the single-player port and adds two ways to play with other people: a shared **living world** you see while you play on your own, and **co-op** through the story for 2 to 4 players.
+Silent Hill Online (SH:O) is the multiplayer edition of the Silent Hill native PC port. It plays the same game as the single-player port and adds two ways to play with other people: a shared **living world** you see while you play on your own, and **co-op** through the story for 2 to 4 players (up to 8, experimental).
 
 Project website: https://sh1pc.com/ <br/>
 Discord: https://discord.gg/JWuNzVsQbr
@@ -33,7 +33,7 @@ Co-op plays the story together, start to finish. Expect quirks. Cutscenes place 
 
 Open **Multiplayer** from the main menu, then **Host Game**. Pick one of three ways to host with the **Host on** option:
 
-- **Server** (easiest). Opens a room on the community server, so nobody needs to forward a port. Choose 2 to 4 players, whether the room is listed publicly, and whether the game also shows in the living world. For a private game, leave the room unlisted and give your friends its room code.
+- **Server** (easiest). Opens a room on the community server, so nobody needs to forward a port. Choose 2 to 4 players (5 to 8 is experimental), whether the room is listed publicly, and whether the game also shows in the living world. For a private game, leave the room unlisted and give your friends its room code.
 - **This PC** (direct connection). Your PC hosts the game. Forward UDP port **27888** on your router. Friends join by IP with your address and port, for example `55.55.55.55:27888`. A hostname works too. The living world and room settings don't apply in this mode.
 - **Steam**. Add `SilentHillPC.exe` to Steam as a non-Steam game and start it from Steam. Steam will show you as playing Spacewar, which is expected. Choose Steam under **Host on**, then invite friends through the Steam overlay.
 

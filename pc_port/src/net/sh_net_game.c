@@ -1391,7 +1391,8 @@ static void ShNetG_CoopGuestSpawn(int mapIdx)
  * the host's spot (seat 0 stays, 1 beside, 2 behind, 3 behind and beside):
  * 0.7 m apart, so four fit in a corridor. Coming out of a scene, the place is
  * the scene's seat, so nobody visibly moves. A wall on the chosen side flips
- * the slot to the other side. The overlap push below covers whatever is left. */
+ * the slot to the other side. The overlap push below covers whatever is left.
+ * Seats 4 to 7 go in front, in pairs: behind an arrival is the door it came by. */
 #define SHNET_FORM_ARM_MS  3000u
 #define SHNET_FORM_STACKED Q12(0.45f)
 #define SHNET_FORM_SPACING Q12(0.7f)
@@ -1508,8 +1509,16 @@ static void ShNetG_Formation(int mapIdx)
         {
             return;
         }
-        fwd  = k_slots[seat & 3][0] * SHNET_FORM_SPACING - (seat >> 2) * SHNET_FORM_SPACING;
-        side = k_slots[seat & 3][1] * SHNET_FORM_SPACING;
+        if (seat < 4)
+        {
+            fwd  = k_slots[seat][0] * SHNET_FORM_SPACING;
+            side = k_slots[seat][1] * SHNET_FORM_SPACING;
+        }
+        else
+        {
+            fwd  = (1 + ((seat - 4) >> 1)) * SHNET_FORM_SPACING;
+            side = (seat & 1) * SHNET_FORM_SPACING;
+        }
         ox   = Q12_MULT(Math_Sin(rot), fwd) + Q12_MULT(Math_Cos(rot), side);
         oz   = Q12_MULT(Math_Cos(rot), fwd) - Q12_MULT(Math_Sin(rot), side);
         if (ox == 0 && oz == 0)

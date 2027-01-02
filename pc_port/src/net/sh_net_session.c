@@ -179,7 +179,7 @@ static int           s_itemInCount;
 /* Game messages: a few outbound per worker tick, a backlog inbound so a
  * frame hitch on the game thread does not drop a burst of snapshots. */
 #define SESSION_GAME_OUT 8
-#define SESSION_GAME_IN  24
+#define SESSION_GAME_IN  64 /* seven partners' monsters and flags */
 typedef struct
 {
     unsigned long long peer;

@@ -161,7 +161,7 @@ static int Inv_MaxPlayers(void)
 {
     int n = g_PcConfig.onlineSteamMaxPlayers;
     if (n < 2) n = 2;
-    if (n > 4) n = 4;
+    if (n > SHSESSION_MAX_MEMBERS) n = SHSESSION_MAX_MEMBERS;
     return n;
 }
 
