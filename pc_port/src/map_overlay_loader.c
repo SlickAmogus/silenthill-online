@@ -32,6 +32,42 @@ static char s_currentName[64] = { 0 };
 /* The compiled-in map0_s00 (always available as fallback) */
 extern s_MapOverlayHdr g_MapOverlayHeader_map0_s00;
 
+/* The console reads a map's file fresh from the disc on every load, and the other
+ * 42 maps get the same from their DLL being opened again. map0_s00 is built into
+ * the exe, so what it had written to its data was still there on the next visit:
+ * a second new game in one session started the alley with the first one's
+ * leftovers (the nightmare scene's cameras skipped and Harry left standing in
+ * view, the darkness and the lighter's light not hooked to their counters,
+ * Cheryl starting off at her last speed). These are the ones that carry over;
+ * the rest is set before it is read. Values are the disc's (MAP0_S00.BIN). */
+static void MapOverlay_Map0S00DataReset(void)
+{
+    extern s32 D_800DFAB8;
+    extern u8  D_800DFAC2;
+    extern s32 D_800DFAC4;
+    extern s32 D_800DFACC;
+    extern s32 D_800DFAD0;
+    extern s32 D_800DFAD4;
+    extern s32 g_WarpCamera;
+    extern s32 D_800DFADC;
+    extern s32 D_800DFB40;
+    extern u8  D_800DFB44[4];
+    extern u8  D_800DFB48[4];
+    static const u8 flickerSpeeds[4] = { 0x40, 0x30, 0x40, 0x90 };
+
+    D_800DFAB8   = 0;
+    D_800DFAC2   = 1;
+    D_800DFAC4   = 1;
+    D_800DFACC   = 0;
+    D_800DFAD0   = 0;
+    D_800DFAD4   = 0;
+    g_WarpCamera = 1;
+    D_800DFADC   = -1;
+    D_800DFB40   = -1;
+    memset(D_800DFB44, 0, sizeof(D_800DFB44));
+    memcpy(D_800DFB48, flickerSpeeds, sizeof(flickerSpeeds));
+}
+
 #ifndef SH_STATIC_MAPS
 /* A map module that is on disk but will not load leaves MapRegistry_Load on
  * its stub header, which has no code behind it: the game then segfaults a few
@@ -78,6 +114,7 @@ s_MapOverlayHdr* MapOverlay_Load(e_MapIdx id)
         MapOverlay_Unload();
         snprintf(s_currentName, sizeof(s_currentName), "%s", mapName);
         SH_DBG("[MapOverlay] Using built-in %s", mapName);
+        MapOverlay_Map0S00DataReset();
         {
             extern void DahliaAnimInfos_MapApply(const char* mapName);
             extern void KaufmannAnimInfos_MapApply(const char* mapName);

@@ -30,8 +30,15 @@ void sharedFunc_800CE5D4_1_s03(VECTOR3* arg0, u16 arg1, u16 arg2, u32 arg3)
 bool sharedFunc_800CE688_1_s03(POLY_FT4** poly, s32 idx)
 {
     // TODO: Is there a way to make `Rng_GenerateInt` fit instead?
+#ifdef SH_PC_PORT
+    // A flash started with a flicker below 16 has a range of 0 here. The PSX's division does not trap
+    // and leaves the random number as the remainder; a PC stops the game.
+    #define Rng_SymmetricOffset(rand, range) \
+        ((s32)(((range) != 0) ? ((rand) % (range)) : (rand)) - ((range) >> 1))
+#else
     #define Rng_SymmetricOffset(rand, range) \
         ((s32)((rand) % (range)) - ((range) >> 1))
+#endif
 
     // TODO: `s_func_80060044` is a close match to this struct (based on `func_80060044` `gte_ldv0/gte_stsxy/gte_stsz` usage)
     // but that func flipped `field_140/field_144`? (maybe coder mistaking fields for `gte_stsxy/gte_stsz`?)

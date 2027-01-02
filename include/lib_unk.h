@@ -123,7 +123,14 @@ typedef struct _s_8002AC04
         {
             u8                  funcIdx_4;
             u8                  field_5   : 7;
+#ifdef SH_PC_PORT
+            // Same base type as the field before it: GCC for Windows (-mms-bitfields) starts a new
+            // word where the type changes, which moves every field after it away from the layout the
+            // table is written in (func_8008973C_data).
+            u8                  field_5_7 : 1;
+#else
             u32                 field_5_7 : 1;
+#endif
             u16                 field_6;
             struct _s_8002AC04* field_8;
             u32                 field_C;
@@ -144,9 +151,15 @@ typedef struct _s_8002AC04
         {
             u8  funcIdx_4;
             u8  field_5_0 : 5;
+#ifdef SH_PC_PORT
+            u8  field_5_5 : 1;
+            u8  field_5_6 : 1;
+            u8  field_5_7 : 1;
+#else
             u32 field_5_5 : 1;
             u32 field_5_6 : 1;
             u32 field_5_7 : 1;
+#endif
             u16 field_6;
             s32 field_8;
             u32 field_C;

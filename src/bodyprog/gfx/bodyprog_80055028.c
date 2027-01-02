@@ -506,6 +506,15 @@ extern int g_PsyX_UsePerPixelFlashlight;
     } \
     _cd; })
 #else
+#define SH_CLAMP_OT_DEPTH(depth, shift) ((void)0)
+#define SH_WHOLEMAP_FARCAP(cap) ((void)0)
+#define SH_WHOLEMAP_DEPTH_RESCUE(depth, shift) ((void)0)
+#define SH_WHOLEMAP_FAR_POLY(depth, shift) (0)
+#define SH_PRECISE_NCLIP(depth, shift) (0)
+#define SH_WHOLEMAP_LIT_SZ(sd, i0, i1, i2, i3, depth, shift) ((void)0)
+#define SH_ADDPRIM_MESH(tag, sd, shift, prim) addPrim(&(tag)[((sd)->field_380.s_0.field_18 >> (shift)) >> 2], (prim))
+#define SH_ADDPRIM_LIT(ot, depth, shift, prim, sd, i0, i1, i2, i3) addPrim(&(ot)[((depth) >> (shift)) >> 2], (prim))
+#define SH_FAR_BASE(b) (b)
 #define FOG_FAR_DIST() (g_WorldEnvWork.fog.farDistance)
 #define VTXCOL_LDDP(dp) gte_lddp(dp)
 #define PC_FACE_CULL_DEPTH(sd, maxz) (maxz)
@@ -1370,7 +1379,12 @@ void WorldEnv_FogDistanceSet(q19_12 nearDist, q19_12 farDist) // 0x80055840
     g_WorldEnvWork.fog.farDistance = Q12_TO_Q8(farDist);
     g_WorldEnvWork.fog.depthShift  = 0x20 - Lzc(nearDist - 1);
 
+#ifdef SH_PC_PORT
+    // A fog that starts at the camera (under 1/256 m): the PSX's division by 0 does not trap and gives -1.
+    temp = (nearDist != 0) ? ((0x10 << (g_WorldEnvWork.fog.depthShift + 1)) / nearDist) : -1;
+#else
     temp = (0x10 << (g_WorldEnvWork.fog.depthShift + 1)) / nearDist;
+#endif
     for (var_t0 = 0, var_a3 = 0; var_t0 < Q12(1.0f) && var_a3 < 0x80; var_t0 += temp, var_a3++)
     {
         temp_v1_2 = var_t0 >> 8;
@@ -3251,12 +3265,14 @@ void Gfx_MeshDraw(s_MeshHeader* meshHdr, s_GteScratchData* scratchData, GsOT_TAG
         }
     }
     SH_WHOLEMAP_FARCAP(scratchData->field_380.s_0.field_1C);
+#ifdef SH_PC_PORT
     s_pcNightFar = Pc_NightCullDepth();
     g_PcNightMeshes++;
     g_PcNightFarLast = s_pcNightFar;
     g_PcNightEnv[0]  = g_WorldEnvWork.isFogEnabled;
     g_PcNightEnv[1]  = g_WorldEnvWork.fog.farDistance;
     g_PcNightEnv[2]  = g_WorldEnvWork.field_0;
+#endif
 
 #ifdef SH_PC_PORT
     /* Hor+ widescreen: per-polygon visibility bound. PSX uses raw
