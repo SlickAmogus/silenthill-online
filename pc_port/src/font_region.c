@@ -18,6 +18,7 @@
 #include "main/fileinfo.h"               /* g_GameRegion */
 #include "hires_override.h"             /* the pinned grid override */
 #include "pc_big_lm.h"                  /* Pc_LooseFOpen */
+#include "pc_qol_update.h"              /* Pc_QolLib_IsInstalled */
 #include "pc_config.h"
 #include "sh_log.h"
 
@@ -2035,6 +2036,65 @@ static int FontFaceWanted(void)
     return Font_DefaultFaceEligible() && (g_PcConfig.simpleMode || g_PcConfig.hdFont != 0);
 }
 
+/* A font image in gamedata/load that is there as a texture, not as a font: a
+ * texture pack that upscales every texture of the game leaves its enlarged
+ * copy of the disc's letters there, and as a font pack that copy replaced the
+ * built-in font with something worse than either. So with the built-in font on
+ * the file only counts when it is a font the player chose: the HD Font mod for
+ * either region, a language pack's own, or any with pack_font = 1. */
+int g_PcPackFont = 0;
+
+/* A texture pack's copy of the letters, matched by hash (gamedata/texturemods),
+ * is never a font the player chose. */
+int Font_PackLettersOff(void)
+{
+    static int s_logged;
+
+    if (g_PcPackFont)
+        return 0;
+    if (!s_logged)
+    {
+        s_logged = 1;
+        SH_LOG("[FONT] texture packs do not replace the game's letters (pack_font = 1 lets them)");
+    }
+    return 1;
+}
+
+int Font_LoosePackIgnored(void)
+{
+    static const char* const FORMS[] = { HD_FONT_PATH, "gamedata/load/1ST/FONT16.TIM",
+                                         "gamedata/load/1ST/FONT16.TIM.png", "gamedata/load/1ST/FONT16.p00.png" };
+    static int               s_logged;
+    size_t                   i;
+
+    if (g_PcPackFont || !FontFaceWanted())
+        return 0;
+    for (i = 0; i < sizeof(FORMS) / sizeof(FORMS[0]); i++)
+    {
+        if (Pc_LooseIsLangFile(FORMS[i]))
+            return 0;
+    }
+    if (Pc_QolLib_IsInstalled("hd-font-eu", "HD-Font-EU.zip") || Pc_QolLib_IsInstalled("hd-font-us", "HD-Font-US.zip"))
+        return 0;
+    if (!s_logged)
+    {
+        for (i = 0; i < sizeof(FORMS) / sizeof(FORMS[0]); i++)
+        {
+            FILE* f = Pc_LooseFOpen(FORMS[i], "rb");
+
+            if (f != NULL)
+            {
+                fclose(f);
+                s_logged = 1;
+                SH_LOG("[FONT] %s is not used: the built-in font is on and no HD Font mod is installed, so this "
+                       "is a texture pack's copy of the letters (pack_font = 1 uses it)", FORMS[i]);
+                break;
+            }
+        }
+    }
+    return 1;
+}
+
 static const char* FontFacePath(void)
 {
     if (!s_FaceProbed)
@@ -2189,7 +2249,7 @@ static void FontLatinFaceBuild(void)
     if (path == NULL)
         return;
     /* A font pack the player installed wins, whatever its shape. */
-    pack = Pc_LooseFOpen(HD_FONT_PATH, "rb");
+    pack = Font_LoosePackIgnored() ? NULL : Pc_LooseFOpen(HD_FONT_PATH, "rb");
     if (pack != NULL)
     {
         fclose(pack);
@@ -2450,7 +2510,7 @@ static void FontHiresGridProbeHd(void)
 
     s_HiresGridHdProbed = 1;
 
-    f = Pc_LooseFOpen(HD_FONT_PATH, "rb");
+    f = Font_LoosePackIgnored() ? NULL : Pc_LooseFOpen(HD_FONT_PATH, "rb");
     if (f == NULL)
         return;
     fseek(f, 0, SEEK_END);
