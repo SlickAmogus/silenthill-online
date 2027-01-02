@@ -73,6 +73,8 @@ void func_8005DD44(e_SfxId sfxId, VECTOR3* pos, q23_8 vol, s8 pitch);
 #define NPC_GONE_MS     900         /* a row missing from snapshots this long is gone (or ours to take over) */
 #define NPC_REMOTE_MS   1500        /* a row a partner shared this recently is theirs: we do not spawn it */
 #define NPC_TIE_MS      250         /* two copies this close in age: the lower player id keeps it */
+#define NPC_DUP_MS      500         /* two copies still both shared after this long: the lower player id keeps it */
+#define NPC_OWNER_MS    200         /* a puppet's owner heard this recently keeps it over another sender */
 
 extern int g_PcCoopGame;
 
@@ -1050,6 +1052,29 @@ static int Npc_TheirsWins(unsigned long long from, unsigned int theirAge, int my
     return from < ShSession_SelfId();
 }
 
+/* The ages above are compared one network delay late, each way. Two copies
+ * that started about NPC_TIE_MS apart can therefore both look like the one to
+ * keep, and everyone else then hears two monsters for one row. A partner who
+ * is still sharing a row of ours after NPC_DUP_MS has decided to keep it, so
+ * this settles it on something both sides see the same. */
+static struct { unsigned long long from; unsigned int firstMs, lastMs; int row; } s_dup[NPC_COUNT_MAX];
+
+static int Npc_DupGivesWay(unsigned long long from, int mySlot, int row, int charaId, unsigned int now)
+{
+    if (s_dup[mySlot].from != from || s_dup[mySlot].row != row || now - s_dup[mySlot].lastMs > 300u)
+    {
+        /* With several partners sharing it, the lowest id is the one to time. */
+        if (s_dup[mySlot].row == row && s_dup[mySlot].from < from && now - s_dup[mySlot].lastMs <= 300u) return 0;
+        s_dup[mySlot].from    = from;
+        s_dup[mySlot].row     = row;
+        s_dup[mySlot].firstMs = now;
+    }
+    s_dup[mySlot].lastMs = now;
+    if (now - s_dup[mySlot].firstMs < NPC_DUP_MS) return 0;
+    if (Npc_IsBoss(charaId) && ShSession_IsHost()) return 0;
+    return from < ShSession_SelfId();
+}
+
 static void Npc_SnapIn(unsigned long long from, const shn_u8* p, int len)
 {
     const unsigned int now = ShNetPlat_Millis();
@@ -1145,14 +1170,16 @@ static void Npc_SnapIn(unsigned long long from, const shn_u8* p, int len)
         if (mine >= 0)
         {
             static int s_logged;
-            if (!Npc_TheirsWins(from, age, mine, charaId))
+            const int  older = Npc_TheirsWins(from, age, mine, charaId);
+            if (!older && !Npc_DupGivesWay(from, mine, row, charaId, now))
             {
                 continue; /* ours stays; they give way when they hear ours */
             }
-            if (s_logged < 12)
+            if (s_logged < 40)
             {
                 s_logged++;
-                SH_DBG("[NETNPC] row %d: %s's copy is older; ours gives way to it", row, Cut_NameOfId(from));
+                SH_DBG("[NETNPC] row %d: %s; ours gives way to %s's", row,
+                       older ? "theirs is the one to keep" : "both of us were running it", Cut_NameOfId(from));
             }
             g_SysWork.npcs[mine].model.charaId = Chara_None;
             SysWork_NpcFlagClear(mine);
@@ -1162,10 +1189,28 @@ static void Npc_SnapIn(unsigned long long from, const shn_u8* p, int len)
         }
 
         pp = &s_pup[row];
-        if (pp->used && (pp->gen != gen || pp->charaId != charaId || pp->owner != from ||
-                         g_SysWork.npcs[pp->slot].model.charaId != (e_CharaId)charaId))
+        /* Two partners sharing one row, until they settle it: stay with the one
+         * we show. Following both rebuilt the puppet on every snapshot, which
+         * blinked it between two places and split our hits between them. A
+         * boss is the host's, so the host's copy takes over at once. */
+        if (pp->used && pp->owner != from && now - pp->seenMs < NPC_OWNER_MS &&
+            !(Npc_IsBoss(charaId) && from == ShSession_HostId()))
+        {
+            continue;
+        }
+        if (pp->used && (pp->charaId != charaId || !Pc_NetNpc_IsPuppet(pp->slot)))
         {
             Npc_PupFree(row);
+        }
+        if (pp->used && (pp->owner != from || pp->gen != gen))
+        {
+            /* The same monster from another player, or a fresh one: the body
+             * stays and only its source changes. */
+            pp->owner   = from;
+            pp->gen     = (u8)gen;
+            pp->palette = (u8)palette;
+            pp->cur     = s;
+            pp->curMs   = now;
         }
         if (!pp->used)
         {
