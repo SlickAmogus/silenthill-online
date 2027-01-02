@@ -7,9 +7,16 @@
 
 #ifdef SH_PC_PORT
 #include "psx_memory.h"
-#define SAVEGAME_ENTRY_BUFFER_0 ((u8*)PSX_ADDR(0x001E09E0)) // Slot 1 savegame entry.
-#define SAVEGAME_ENTRY_BUFFER_1 ((u8*)PSX_ADDR(0x001E1430)) // Slot 2 savegame entry.
+// Own storage on PC. The PSX gives each port 2640 bytes, 165 rows of 16. A row holds a pointer, so with
+// 64-bit pointers it is 24 bytes: the 111th save of a card ran into the other port's list, and that one's
+// past the end. One row more than a full card holds, for the look at the row after the last.
+#define SAVEGAME_ENTRY_ROWS_MAX    166
+#define SAVEGAME_ENTRY_BUFFER_SIZE (SAVEGAME_ENTRY_ROWS_MAX * sizeof(s_SaveScreenElement))
+extern u8 g_PcSavegameEntryBuffers[];
+#define SAVEGAME_ENTRY_BUFFER_0 (&g_PcSavegameEntryBuffers[0])                          // Slot 1 savegame entry.
+#define SAVEGAME_ENTRY_BUFFER_1 (&g_PcSavegameEntryBuffers[SAVEGAME_ENTRY_BUFFER_SIZE]) // Slot 2 savegame entry.
 #else
+#define SAVEGAME_ENTRY_BUFFER_SIZE 2640
 #define SAVEGAME_ENTRY_BUFFER_0 ((u8*)0x801E09E0) // Slot 1 savegame entry.
 #define SAVEGAME_ENTRY_BUFFER_1 ((u8*)0x801E1430) // Slot 2 savegame entry.
 #endif
@@ -27,10 +34,10 @@
 // ==============
 
 #define MemCard_ActiveMemCardSlotGet(slotIdx) \
-    ((s_SaveScreenElement*)&SAVEGAME_ENTRY_BUFFER_0[2640 * (slotIdx)])
+    ((s_SaveScreenElement*)&SAVEGAME_ENTRY_BUFFER_0[SAVEGAME_ENTRY_BUFFER_SIZE * (slotIdx)])
 
 #define MemCard_ActiveSavegameEntryGet(slotIdx) \
-    ((s_SaveScreenElement*)&SAVEGAME_ENTRY_BUFFER_0[2640 * (slotIdx)])
+    ((s_SaveScreenElement*)&SAVEGAME_ENTRY_BUFFER_0[SAVEGAME_ENTRY_BUFFER_SIZE * (slotIdx)])
 
 #define MemCard_StatusGet(status, deviceIdx) \
     status >> (deviceIdx * 3) & 0x7

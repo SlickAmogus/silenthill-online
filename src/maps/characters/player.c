@@ -648,6 +648,21 @@ void Player_AnimUnlock(void)
     Player_AnimFlagsSet(AnimFlag_Unlocked);
 }
 
+#ifdef SH_PC_PORT
+/* In a map DLL `Anim_PlaybackOnce` is the DLL's own import thunk. The map's rows
+ * (status 76 and up) are built into the DLL and hold that thunk, but Harry's base
+ * rows are the exe's and hold the real address, so a plain compare never matched
+ * them: no base animation ever counted as finished, and scripts waiting on one
+ * were only let go by the [ANIM-STUCK] rescues. The exe-side test covers those. */
+extern int Anim_IsPlaybackOnce(void* fn);
+extern int Anim_IsBlendLinear(void* fn);
+#define PLAYBACK_IS_ONCE(fn)   ((fn) == Anim_PlaybackOnce || Anim_IsPlaybackOnce((void*)(fn)))
+#define PLAYBACK_IS_LINEAR(fn) ((fn) == Anim_BlendLinear || Anim_IsBlendLinear((void*)(fn)))
+#else
+#define PLAYBACK_IS_ONCE(fn)   ((fn) == Anim_PlaybackOnce)
+#define PLAYBACK_IS_LINEAR(fn) ((fn) == Anim_BlendLinear)
+#endif
+
 s32 Player_AnimPlaybackStateGet(void)
 {
     s_Model*    model;
@@ -756,7 +771,7 @@ s32 Player_AnimPlaybackStateGet(void)
     }
 #endif
 
-    if (animInfo->playbackFunc == Anim_PlaybackOnce)
+    if (PLAYBACK_IS_ONCE(animInfo->playbackFunc))
     {
         s32 result;
         // Check if anim has started or finished.
@@ -828,7 +843,7 @@ s32 Player_AnimPlaybackStateGet(void)
      * resets. The threshold 360 (= 6s @ 60fps) is generous enough that
      * an anim BlendLinear ramp + actual short PlaybackLoop holds finish
      * naturally before bypass. */
-    if (animInfo->playbackFunc != Anim_PlaybackOnce)
+    if (!PLAYBACK_IS_ONCE(animInfo->playbackFunc))
     {
         /* (C) is the dangerous detector for cutscenes: scripts legitimately
          * hold Harry in PlaybackLoop/Blend poses for long stretches while
@@ -860,7 +875,7 @@ s32 Player_AnimPlaybackStateGet(void)
             s_loopTime = 0;
             return 1;
         }
-        if (animInfo->playbackFunc == Anim_BlendLinear) return -2;
+        if (PLAYBACK_IS_LINEAR(animInfo->playbackFunc)) return -2;
         return -1;
     }
     /* PlaybackOnce — reset (C) counter. Note: this branch is unreachable
@@ -868,7 +883,7 @@ s32 Player_AnimPlaybackStateGet(void)
      * documentation symmetry. */
     return -1;
 #else
-    if (animInfo->playbackFunc == Anim_BlendLinear)
+    if (PLAYBACK_IS_LINEAR(animInfo->playbackFunc))
     {
         return -2;
     }

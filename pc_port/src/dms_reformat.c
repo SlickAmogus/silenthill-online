@@ -64,8 +64,33 @@ s_DmsHeader* g_DmsHeapHeader = NULL;
  * overwritten by later file loads — the church cutscene (map2_s01) streams its
  * ER_* textures into the DMS buffer mid-scene, which clobbered the in-place
  * header and crashed Dms_CharacterFindIdxByName reading a -1 `characters` ptr. */
-#define DMS_HEAP_SLOTS 4
-static struct { void* src; s_DmsHeader* hdr; } s_dmsHeap[DMS_HEAP_SLOTS];
+/* One slot per buffer a cutscene is ever loaded into (ten of the FS buffers), so no live copy has to
+ * give its slot up. `prev` is the copy the buffer held before: it is only let go when the buffer is
+ * loaded a second time after it, in case something still holds a pointer into it from the first. */
+#define DMS_HEAP_SLOTS 16
+static struct { void* src; s_DmsHeader* hdr; s_DmsHeader* prev; } s_dmsHeap[DMS_HEAP_SLOTS];
+
+static void Dms_HeapHeaderFree(s_DmsHeader* hdr)
+{
+    int i;
+
+    if (hdr == NULL)
+    {
+        return;
+    }
+
+    for (i = 0; i < hdr->characterCount; i++)
+    {
+        free(hdr->characters[i].holdRanges);
+        free(hdr->characters[i].keyframes.character);
+    }
+
+    free(hdr->characters);
+    free(hdr->segments);
+    free(hdr->camera.holdRanges);
+    free(hdr->camera.keyframes.camera);
+    free(hdr);
+}
 
 s_DmsHeader* Dms_HeapHeaderForBuffer(void* buf)
 {
@@ -196,8 +221,15 @@ void Dms_HeaderFixOffsets_PC(s_DmsHeader* dmsHdr)
         if (slot < 0)
             for (i = 0; i < DMS_HEAP_SLOTS; i++)
                 if (s_dmsHeap[i].src == NULL) { slot = i; break; }
-        if (slot < 0) slot = 0;
-        if (s_dmsHeap[slot].hdr) free(s_dmsHeap[slot].hdr);
+        if (slot < 0)
+        {
+            SH_DBG("[DMS] no free slot for buffer %p: slot 0 (buffer %p) gives its copy up", (void*)dmsHdr, s_dmsHeap[0].src);
+            slot = 0;
+        }
+        /* Only the header was freed here before: the characters, segments and keyframes of every
+         * cutscene a buffer had held stayed allocated for good. */
+        Dms_HeapHeaderFree(s_dmsHeap[slot].prev);
+        s_dmsHeap[slot].prev = s_dmsHeap[slot].hdr;
         s_dmsHeap[slot].src = (void*)dmsHdr;
         s_dmsHeap[slot].hdr = (s_DmsHeader*)calloc(1, sizeof(s_DmsHeader));
         g_DmsHeapHeader = s_dmsHeap[slot].hdr;   /* also keep as the latest (fallback) */

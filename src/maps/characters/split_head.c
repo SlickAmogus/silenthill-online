@@ -1456,7 +1456,7 @@ void sharedFunc_800D2D74_1_s05(s_SubCharacter* splitHead)
     }
 
     splitHead->collision.box.top = FP_FROM((sp20[0].vy * (Q12(1.0f) - sp90[unkIdx])) + (sp20[unkIdx].vy * sp90[unkIdx]), Q12_SHIFT);
-    splitHead->collision.box.height = FP_FROM((sp50[0].vy * (Q12(1.0f) - sp90[unkIdx])) + (sp20[unkIdx + 4].vy * sp90[unkIdx]), Q12_SHIFT);
+    splitHead->collision.box.height = FP_FROM((sp50[0].vy * (Q12(1.0f) - sp90[unkIdx])) + (sp50[unkIdx].vy * sp90[unkIdx]), Q12_SHIFT);
     splitHead->collision.box.offsetY = (splitHead->collision.box.top + splitHead->collision.box.height) >> 1;
 
     if (unkIdx == 3)
