@@ -54,7 +54,8 @@
  * Seats: a scripted scene moves every player along the same path, so they
  * would stand inside each other. Each player's game offsets its OWN model
  * by its seat (the host sits where the script put it, guests a step aside;
- * a scene can have its own table), for the drawing and for the pose it
+ * a scene can have its own table, and the fifth player on finds open floor
+ * nearby), for the drawing and for the pose it
  * sends, so every screen shows the same arrangement. The simulated position
  * is never touched.
  *
@@ -75,6 +76,8 @@
 #include "game.h"
 #include "bodyprog/bodyprog.h"
 #include "bodyprog/player.h"
+#include "bodyprog/collision/collision.h" /* open floor for the later seats */
+#include "bodyprog/collision/ray.h"
 #include "bodyprog/math/math.h"
 #include "bodyprog/events/bodyprog_data_800A99B4.h" /* g_MapEventSysState, g_MapEventParam */
 #include "bodyprog/screen/cutscene_border.h"
@@ -411,6 +414,189 @@ static const CutSeat* Cut_SeatTable(void)
     return s_seatsDefault;
 }
 
+/* Seats past the fourth. The hand-set tables hold four; a fifth player on
+ * them would be a bench deeper in the cafe's wall, or 2 m along a line that
+ * leaves most rooms. These look for open floor near the scripted spot
+ * instead: level with it, in sight of it, clear of walls and furniture, of
+ * the scene's characters and of the seats before theirs. Everyone in the
+ * scene starts from the same spot with the same list, so each player works
+ * out the same places without asking. The place is kept in world axes: the
+ * script turns Harry about, and an offset that turned with him would swing
+ * these players through the walls. */
+#define CUT_TABLE_SEATS  4
+#define CUT_OPEN_GAP     Q12(0.6f)  /* between two players' middles */
+#define CUT_OPEN_LEVEL   Q12(0.2f)  /* floor height difference still drawn on the floor */
+#define CUT_OPEN_JUMP    Q12(1.0f)  /* the script moved Harry: look again */
+#define CUT_OPEN_RECHECK 500u
+
+static const signed char s_openSpots[][2] = { /* ahead, to the right; tenths of a metre */
+    { -7, -7 },   { -7, 7 },    { -7, 0 },    { 0, -14 },   { -7, 14 },   { -7, -14 },  { -14, 0 },
+    { -14, 7 },   { -14, -7 },  { 7, 14 },    { 7, -14 },   { -14, 14 },  { -14, -14 }, { 0, 21 },
+    { 0, -21 },   { -7, 21 },   { -7, -21 },  { -21, 0 },   { -21, 7 },   { -21, -7 },  { 7, 21 },
+    { 7, -21 },   { 14, 14 },   { 14, -14 },  { 14, 21 },   { 14, -21 },  { -21, 14 },  { -21, -14 },
+    { 0, 28 },    { 0, -28 },   { -28, 0 },   { -28, 7 },   { -28, -7 },  { 21, 14 },   { 21, -14 },
+    { 7, 7 },     { 7, -7 },    { 21, 0 },    { 28, 7 },    { 28, -7 }
+};
+#define CUT_OPEN_SPOTS ((int)(sizeof(s_openSpots) / sizeof(s_openSpots[0])))
+
+static struct
+{
+    int          map, row, seat; /* what it was picked for; seat 0 = nothing picked */
+    int          ox, oz;
+    int          fromX, fromZ;   /* where the script had Harry when last looked at */
+    int          bad;
+    unsigned int checkMs;
+} s_open;
+
+static void Cut_SeatToWorld(int fwd10, int side10, short rot, int* ox, int* oz)
+{
+    const int fwd = (fwd10 * 4096) / 10, side = (side10 * 4096) / 10;
+    *ox = Q12_MULT(Math_Sin(rot), fwd) + Q12_MULT(Math_Cos(rot), side);
+    *oz = Q12_MULT(Math_Cos(rot), fwd) - Q12_MULT(Math_Sin(rot), side);
+}
+
+static int Cut_RayClear(int x0, int z0, int x1, int z1, int y)
+{
+    s_RayTrace ray;
+    VECTOR3    a, b;
+    a.vx = x0; a.vy = y; a.vz = z0;
+    b.vx = x1; b.vy = y; b.vz = z1;
+    return !Ray_TraceQuery(&ray, &a, &b);
+}
+
+static int Cut_Near(int ax, int az, int bx, int bz, int gap)
+{
+    const long long dx = (long long)ax - bx, dz = (long long)az - bz;
+    return dx * dx + dz * dz < (long long)gap * gap;
+}
+
+/* Could someone stand at this offset from the scripted spot? */
+static int Cut_SpotOpen(int ox, int oz, int needSight)
+{
+    const VECTOR3*     p    = &g_SysWork.playerWork.player.position;
+    const int          x    = p->vx + ox, z = p->vz + oz;
+    const int          body = Q12(0.3f);
+    const int          knee = p->vy - Q12(0.5f), chest = p->vy - Q12(1.2f);
+    s_CollisionSurface floor;
+    int                i;
+
+    Collision_SurfaceGet(&floor, x, z);
+    if (ABS(floor.groundHeight - p->vy) > CUT_OPEN_LEVEL) return 0;
+    if (!Cut_RayClear(x - body, z, x + body, z, knee) || !Cut_RayClear(x, z - body, x, z + body, knee)) return 0;
+    if (needSight && !Cut_RayClear(p->vx, p->vz, x, z, chest)) return 0;
+    for (i = 0; i < NPC_COUNT_MAX; i++)
+    {
+        const s_SubCharacter* npc = &g_SysWork.npcs[i];
+        if (npc->model.charaId != Chara_None && Cut_Near(x, z, npc->position.vx, npc->position.vz, CUT_OPEN_GAP)) return 0;
+    }
+    return 1;
+}
+
+/* A partner drawn on our spot: they picked from a slightly different view of
+ * the scene. Only the later seat of the two gives way. */
+static int Cut_SpotShared(int seat, int ox, int oz, int gap)
+{
+    const VECTOR3*     p   = &g_SysWork.playerWork.player.position;
+    const unsigned int now = ShNetPlat_Millis();
+    int                i, n = ShSession_MemberCount();
+
+    for (i = 0; i < n; i++)
+    {
+        const ShSessionMember* m = ShSession_Member(i);
+        ShSessionPoseNow       pn;
+        if (!m || m->steamId == ShSession_SelfId() || !Cut_PoseFresh(m, now)) continue;
+        if (m->mapIdx != s_liveMap || m->sceneState == 0 || m->sceneRow != s_liveRow) continue;
+        if (Cut_SeatOf(m->steamId) >= seat || !ShSession_MemberPoseNow(i, &pn)) continue;
+        if (Cut_Near(p->vx + ox, p->vz + oz, pn.x, pn.z, gap)) return 1;
+    }
+    return 0;
+}
+
+static void Cut_OpenSeatPick(int seat, int dodge)
+{
+    const VECTOR3*  p   = &g_SysWork.playerWork.player.position;
+    const short     rot = g_SysWork.playerWork.player.rotation.vy;
+    const CutSeat*  t   = Cut_SeatTable();
+    int             takenX[CUT_SEATS], takenZ[CUT_SEATS];
+    int             s, i, j, pass, taken;
+
+    for (taken = 0; taken < CUT_TABLE_SEATS; taken++)
+    {
+        Cut_SeatToWorld(t[taken].fwd, t[taken].side, rot, &takenX[taken], &takenZ[taken]);
+    }
+    for (s = CUT_TABLE_SEATS; s <= seat; s++)
+    {
+        int found = 0, ox = 0, oz = 0;
+        /* Harry can be scripted inside furniture (a bed, a booth) that hides
+         * everything around him: then the sight line is given up, close by. */
+        for (pass = 0; pass < 2 && !found; pass++)
+        {
+            for (i = 0; i < CUT_OPEN_SPOTS && !found; i++)
+            {
+                if (pass == 1 && (ABS(s_openSpots[i][0]) > 14 || ABS(s_openSpots[i][1]) > 14)) continue;
+                Cut_SeatToWorld(s_openSpots[i][0], s_openSpots[i][1], rot, &ox, &oz);
+                for (j = 0; j < taken && !Cut_Near(ox, oz, takenX[j], takenZ[j], CUT_OPEN_GAP); j++) {}
+                if (j < taken || !Cut_SpotOpen(ox, oz, pass == 0)) continue;
+                if (dodge && s == seat && Cut_SpotShared(seat, ox, oz, CUT_OPEN_GAP)) continue;
+                found = 1;
+            }
+        }
+        if (!found) Cut_SeatToWorld(s_seatsDefault[s].fwd, s_seatsDefault[s].side, rot, &ox, &oz);
+        takenX[taken] = ox;
+        takenZ[taken] = oz;
+        taken++;
+        if (s == seat)
+        {
+            const int same = s_open.seat == seat && s_open.map == s_liveMap && s_open.row == s_liveRow &&
+                             s_open.ox == ox && s_open.oz == oz;
+            s_open.map  = s_liveMap;
+            s_open.row  = s_liveRow;
+            s_open.seat = seat;
+            s_open.ox   = ox;
+            s_open.oz   = oz;
+            s_open.bad  = 0;
+            if (!same) SH_DBG("[COOP] scene row %d: seat %d %s at %d,%d cm", s_liveRow, seat + 1,
+                              found ? "on open floor" : "found no open floor, in line", (ox * 100) >> 12, (oz * 100) >> 12);
+        }
+    }
+    s_open.fromX   = p->vx;
+    s_open.fromZ   = p->vz;
+    s_open.checkMs = ShNetPlat_Millis();
+}
+
+/* Once a frame, outside the character code (the queries use the scratchpad). */
+static void Cut_OpenSeatTick(unsigned int now)
+{
+    const VECTOR3* p = &g_SysWork.playerWork.player.position;
+    int            seat, jumped;
+
+    if (g_GameWork.gameState != GameState_InGame || !Cut_InMyScene())
+    {
+        s_open.seat = 0;
+        return;
+    }
+    seat = Cut_SeatOf(ShSession_SelfId());
+    if (seat < CUT_TABLE_SEATS || seat >= CUT_SEATS)
+    {
+        s_open.seat = 0;
+        return;
+    }
+    jumped       = !Cut_Near(p->vx, p->vz, s_open.fromX, s_open.fromZ, CUT_OPEN_JUMP);
+    s_open.fromX = p->vx;
+    s_open.fromZ = p->vz;
+    if (s_open.seat != seat || s_open.map != s_liveMap || s_open.row != s_liveRow || jumped)
+    {
+        Cut_OpenSeatPick(seat, 0);
+        return;
+    }
+    if (now - s_open.checkMs < CUT_OPEN_RECHECK) return;
+    s_open.checkMs = now;
+    /* Walked into something, or onto someone: twice running, so a character
+     * passing by does not make us hop. */
+    if (Cut_SpotOpen(s_open.ox, s_open.oz, 0) && !Cut_SpotShared(seat, s_open.ox, s_open.oz, CUT_OPEN_GAP / 2)) s_open.bad = 0;
+    else if (++s_open.bad >= 2) Cut_OpenSeatPick(seat, 1);
+}
+
 int ShNetCut_SelfSeat(void)
 {
     return Cut_Coop() ? Cut_SeatOf(ShSession_SelfId()) : 0;
@@ -432,7 +618,13 @@ int ShNetCut_SelfOffset(int* ox, int* oz, int* turn)
     {
         return 0;
     }
-    t    = &Cut_SeatTable()[seat];
+    if (s_open.seat == seat && s_open.map == s_liveMap && s_open.row == s_liveRow)
+    {
+        *ox = s_open.ox;
+        *oz = s_open.oz;
+        return 1;
+    }
+    t    = &(seat < CUT_TABLE_SEATS ? Cut_SeatTable() : s_seatsDefault)[seat];
     rot  = g_SysWork.playerWork.player.rotation.vy;
     fwd  = (t->fwd * 4096) / 10;
     side = (t->side * 4096) / 10;
@@ -1619,6 +1811,7 @@ void ShNetCut_Tick(void)
 
     if (!Cut_Coop())
     {
+        s_open.seat = 0;
         s_pendRow = -1;
         s_liveRow = -1;
         s_joinRow = -1;
@@ -1635,6 +1828,7 @@ void ShNetCut_Tick(void)
         s_autoFollowed  = 0;
         return;
     }
+    Cut_OpenSeatTick(now);
     if (Cut_MyMap() != s_playedMap)
     {
         memset(s_played, 0, sizeof(s_played));
