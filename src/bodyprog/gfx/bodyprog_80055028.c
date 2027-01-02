@@ -1372,7 +1372,12 @@ void WorldEnv_FogDistanceSet(q19_12 nearDist, q19_12 farDist) // 0x80055840
     g_WorldEnvWork.fog.farDistance = Q12_TO_Q8(farDist);
     g_WorldEnvWork.fog.depthShift  = 0x20 - Lzc(nearDist - 1);
 
+#ifdef SH_PC_PORT
+    // A fog that starts at the camera (under 1/256 m): the PSX's division by 0 does not trap and gives -1.
+    temp = (nearDist != 0) ? ((0x10 << (g_WorldEnvWork.fog.depthShift + 1)) / nearDist) : -1;
+#else
     temp = (0x10 << (g_WorldEnvWork.fog.depthShift + 1)) / nearDist;
+#endif
     for (var_t0 = 0, var_a3 = 0; var_t0 < Q12(1.0f) && var_a3 < 0x80; var_t0 += temp, var_a3++)
     {
         temp_v1_2 = var_t0 >> 8;

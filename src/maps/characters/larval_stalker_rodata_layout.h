@@ -1,7 +1,7 @@
 /* larval_stalker_rodata_layout.h -- generated: one block for larval_stalker collision keyframes,
  * in MAP1_S00.BIN order, so a retail read past one table lands in the next as on
  * the PSX. The initializer is in larval_stalker_rodata.inc (bottom of larval_stalker.c). */
-static s_Keyframe s_LarvalStalkerKeyframes[95];
+static s_Keyframe s_LarvalStalkerKeyframes[102];
 #define sharedData_800DA928_1_s00 (&s_LarvalStalkerKeyframes[0])
 #define sharedData_800DA93C_1_s00 (s_LarvalStalkerKeyframes[1])
 #define sharedData_800DA950_1_s00 (s_LarvalStalkerKeyframes[2])

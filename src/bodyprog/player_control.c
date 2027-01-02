@@ -3556,8 +3556,20 @@ void Player_LogicUpdate(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINA
                     playerExtra.state <  PlayerState_EnemyGrabPinnedFront)
                 {
                     temp = Q12(-8.0f);
+#ifdef SH_PC_PORT
+                    // On a map with no row for the pinned animation a base one keeps playing (status below
+                    // 76), and the map's table was read before its start: that one's own row then.
+                    {
+                        s32               status   = player->model.anim.status;
+                        const s_AnimInfo* animInfo = (status >= 76) ? &g_MapOverlayHdr.harryMapAnimInfos[status - 76] : &HARRY_BASE_ANIM_INFOS[status];
+
+                        extra->model.anim.time  = (Q12(animInfo->startKeyframeIdx) + model->anim.time) + temp;
+                        player->model.anim.time = (Q12(animInfo->startKeyframeIdx) + model->anim.time) + temp;
+                    }
+#else
                     extra->model.anim.time = (Q12(g_MapOverlayHdr.harryMapAnimInfos[player->model.anim.status - 76].startKeyframeIdx) + model->anim.time) + temp;
                     player->model.anim.time = (Q12(g_MapOverlayHdr.harryMapAnimInfos[player->model.anim.status - 76].startKeyframeIdx) + model->anim.time) + temp;
+#endif
                     player->model.anim.keyframeIdx = FP_FROM(player->model.anim.time, Q12_SHIFT);
                     extra->model.anim.keyframeIdx = FP_FROM(extra->model.anim.time, Q12_SHIFT);
                 }

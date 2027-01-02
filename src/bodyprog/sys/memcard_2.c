@@ -20,6 +20,10 @@ s16 __pad_bss_800BCD2A;
 
 s_SaveScreenElement* g_MemCard_ActiveSavegameEntry;
 
+#ifdef SH_PC_PORT
+u8 g_PcSavegameEntryBuffers[MEMCARD_SLOT_COUNT_MAX * SAVEGAME_ENTRY_BUFFER_SIZE] __attribute__((aligned(16)));
+#endif
+
 u8  g_Savegame_ElementCount0[MEMCARD_SLOT_COUNT_MAX];
 
 s16 __pad_bss_800BCD32;
