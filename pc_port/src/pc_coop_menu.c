@@ -576,10 +576,15 @@ static void Coop_StepSplitDifficulty(int dir)
     if (s_loadIdx < 0) Coop_StepChoice(&g_PcConfig.onlineDifficulty, 3, "online_difficulty", dir);
 }
 
-/* The small note at the top left while an item rule is highlighted. */
+/* The small note at the top left while an item rule, or a player count past
+ * the tested one, is highlighted. */
 const char* Pc_CoopMenu_HintText(void)
 {
-    if (!s_open || s_page != COOP_PAGE_HOST_SETUP) return "";
+    if (!s_open) return "";
+    if (s_setMaxPlayers > COOP_PLAYERS_TESTED &&
+        ((s_page == COOP_PAGE_HOST_SETUP && Coop_SetupRow(s_sel) == 1) || (s_page == COOP_PAGE_SPLIT_ONLINE && s_sel == 0)))
+        return "More than 4 players is experimental. Expect rough edges.";
+    if (s_page != COOP_PAGE_HOST_SETUP) return "";
     if (Coop_SetupRow(s_sel) == 7) return s_syncHints[g_PcConfig.onlineSyncConsumables > 2 ? 0 : g_PcConfig.onlineSyncConsumables];
     if (Coop_SetupRow(s_sel) == 8) return s_keepHints[g_PcConfig.onlineKeepItems & 3];
     return "";
