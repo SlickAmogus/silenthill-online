@@ -5,6 +5,10 @@
 #include <psyq/libgte.h>
 #include <psyq/strings.h>
 
+#ifndef SH_PC_PORT
+#define g_PcInfiniteAmmo false
+#endif
+
 #ifdef SH_PC_PORT
 #include <stdio.h>
 #include <signal.h>
@@ -3707,8 +3711,20 @@ void Player_LogicUpdate(s_SubCharacter* player, s_PlayerExtra* extra, GsCOORDINA
                     playerExtra.state <  PlayerState_EnemyGrabPinnedFront)
                 {
                     temp = Q12(-8.0f);
+#ifdef SH_PC_PORT
+                    // On a map with no row for the pinned animation a base one keeps playing (status below
+                    // 76), and the map's table was read before its start: that one's own row then.
+                    {
+                        s32               status   = player->model.anim.status;
+                        const s_AnimInfo* animInfo = (status >= 76) ? &g_MapOverlayHdr.harryMapAnimInfos[status - 76] : &HARRY_BASE_ANIM_INFOS[status];
+
+                        extra->model.anim.time  = (Q12(animInfo->startKeyframeIdx) + model->anim.time) + temp;
+                        player->model.anim.time = (Q12(animInfo->startKeyframeIdx) + model->anim.time) + temp;
+                    }
+#else
                     extra->model.anim.time = (Q12(g_MapOverlayHdr.harryMapAnimInfos[player->model.anim.status - 76].startKeyframeIdx) + model->anim.time) + temp;
                     player->model.anim.time = (Q12(g_MapOverlayHdr.harryMapAnimInfos[player->model.anim.status - 76].startKeyframeIdx) + model->anim.time) + temp;
+#endif
                     player->model.anim.keyframeIdx = FP_FROM(player->model.anim.time, Q12_SHIFT);
                     extra->model.anim.keyframeIdx = FP_FROM(extra->model.anim.time, Q12_SHIFT);
                 }
@@ -5533,7 +5549,9 @@ static int s_pcMtClickQueue = 0;
  * which it both reads and writes, so that one travels by pointer. */
 static bool Player_CombatAnimUpdate(s_SubCharacter* player, s_PlayerExtra* extra, s32* enemyAttackedIdx) // 0x80074350 (un-nested from Player_UpperBodyMainUpdate)
 {
+#ifdef SH_PC_PORT
     extern int g_PcInfiniteAmmo;
+#endif
     s16 ssp20;
     s16 temp_a1;
     s32 keyframeIdx0;
@@ -7382,11 +7400,15 @@ bool Player_UpperBodyMainUpdate(s_SubCharacter* player, s_PlayerExtra* extra) //
                 extra->model.stateStep++;
             }
 
-            bool aimStopReady = (extra->model.anim.keyframeIdx == D_800C44F0[D_800AF220].field_4 ||
-                ((g_SysWork.playerWork.extra.lowerBodyState == PlayerLowerBodyState_RunForward || g_SysWork.playerWork.extra.lowerBodyState == PlayerLowerBodyState_RunRight ||
-                  g_SysWork.playerWork.extra.lowerBodyState == PlayerLowerBodyState_RunLeft) &&
-                 (extra->model.anim.keyframeIdx <= D_800C44F0[D_800AF220].field_6)));
+#define PLAYER_AIM_STOP_READY()                                                                                                     \
+            (extra->model.anim.keyframeIdx == D_800C44F0[D_800AF220].field_4 ||                                                     \
+             ((g_SysWork.playerWork.extra.lowerBodyState == PlayerLowerBodyState_RunForward ||                                     \
+               g_SysWork.playerWork.extra.lowerBodyState == PlayerLowerBodyState_RunRight ||                                       \
+               g_SysWork.playerWork.extra.lowerBodyState == PlayerLowerBodyState_RunLeft) &&                                       \
+              (extra->model.anim.keyframeIdx <= D_800C44F0[D_800AF220].field_6)))
 #ifdef SH_PC_PORT
+            bool aimStopReady = PLAYER_AIM_STOP_READY();
+
             // Direction-aware end-of-anim check (see AimStart fallback).
             // Not in demos, for the same reason as there.
             if (!aimStopReady && extra->model.anim.status < 76 && !(g_SysWork.sysFlags & SysFlag_DemoActive))
@@ -7399,8 +7421,10 @@ bool Player_UpperBodyMainUpdate(s_SubCharacter* player, s_PlayerExtra* extra) //
                     aimStopReady = true;
                 }
             }
-#endif
             if (aimStopReady)
+#else
+            if (PLAYER_AIM_STOP_READY())
+#endif
             {
                 switch (g_SysWork.playerWork.extra.lowerBodyState)
                 {

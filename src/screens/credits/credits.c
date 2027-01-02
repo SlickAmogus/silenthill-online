@@ -1098,7 +1098,7 @@ void func_801E4394(u8* str) // 0x801E4394
     if (str == NULL)
     {
         static u8 _loggedNull4394 = 0;
-        if (!_loggedNull4394) { SH_DBG("[CREDITS] func_801E4394 NULL str — skipped (producer bug)"); _loggedNull4394 = 1; }
+        if (!_loggedNull4394) { SH_DBG("[CREDITS] func_801E4394 NULL str — skipped (the row after the last line)"); _loggedNull4394 = 1; }
         return;
     }
 #endif
@@ -1399,7 +1399,7 @@ void func_801E4C1C(u8* str) // 0x801E4C1C
     if (str == NULL)
     {
         static u8 _loggedNull4C1C = 0;
-        if (!_loggedNull4C1C) { SH_DBG("[CREDITS] func_801E4C1C NULL str — skipped (producer bug)"); _loggedNull4C1C = 1; }
+        if (!_loggedNull4C1C) { SH_DBG("[CREDITS] func_801E4C1C NULL str — skipped (the row after the last line)"); _loggedNull4C1C = 1; }
         return;
     }
 #endif

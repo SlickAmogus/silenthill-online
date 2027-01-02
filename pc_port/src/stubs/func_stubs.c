@@ -114,10 +114,13 @@ VECTOR* Square0(VECTOR* v0, VECTOR* v1) {
     return v1;
 }
 int Lzc(long val) {
-    /* Leading zero count */
+    /* Leading zeros, or leading ones of a negative value, in 32 bits as the GTE counts them.
+     * -1 has 32 ones: the test for nothing left has to come after the complement, or the
+     * loop never ends (a fog that starts at the camera asks for Lzc(-1)). */
+    unsigned int v = (unsigned int)val;
     int count = 0;
-    if (val == 0) return 32;
-    if (val < 0) val = ~val;
-    while (!(val & 0x80000000)) { count++; val <<= 1; }
+    if (v & 0x80000000u) v = ~v;
+    if (v == 0) return 32;
+    while (!(v & 0x80000000u)) { count++; v <<= 1; }
     return count;
 }

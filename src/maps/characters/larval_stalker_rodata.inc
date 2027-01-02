@@ -7,7 +7,7 @@
 
 /* One block in disc order (91 rows + 4 that follow on disc); names are
  * #defines into it, see larval_stalker_rodata_layout.h. */
-static s_Keyframe s_LarvalStalkerKeyframes[95] = {
+static s_Keyframe s_LarvalStalkerKeyframes[102] = {
     { -1146, 0, -327, -983, 942, 491, 0, -1187, 0, -1187 },
     { -1064, 0, 0, -983, 942, 491, 0, -1187, 0, -1187 },
     { -901, 0, 0, -860, 942, 491, -40, 901, 0, 1024 },
@@ -103,6 +103,15 @@ static s_Keyframe s_LarvalStalkerKeyframes[95] = {
     { 0, 0, 0, 0, 0, 0, 0, 0, 19620, -32764 },
     { 2, 3, 20480, 0, -1, 0, 18928, -32764, 3, 52 },
     { -16384, 0, 0, 3, 19620, -32764, 4, 5, 20480, 0 },
+    // Seven more of what follows on the disc (the animation table): one shot dead while it gets up
+    // (keyframes 73 to 78) starts to fall with an index of 32 to 37 into sharedData_800DAE28_1_s00.
+    { -1, 4, 18928, -32764, 5, 52, 24576, 0, 4, 8 },
+    { 19620, -32764, 6, 7, 20480, 0, -1, 9, 18928, -32764 },
+    { 7, 52, 24576, 0, 9, 19, 19620, -32764, 8, 9 },
+    { 16384, 0, -1, 20, 18928, -32764, 9, 34, 24576, 0 },
+    { 20, 24, 19620, -32764, 10, 11, 16384, 0, -1, 25 },
+    { 18928, -32764, 11, 34, 24576, 0, 25, 33, 19620, -32764 },
+    { 12, 13, 0, 0, -1, 34, 0, 0, 13, 0 },
 };
 
 
